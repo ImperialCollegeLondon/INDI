@@ -47,7 +47,7 @@ def test_dipy_tensor_fit(tmp_path, debug, method, logger):
     tensor_true = tensor_true["DT"]
     slices = [0]
 
-    average_images = {0: table["image"].mean(axis=0)}
+    average_images = {0: np.mean(np.stack(table["image"].to_numpy()), axis=0)}
 
     # mock settings
     settings = {}
