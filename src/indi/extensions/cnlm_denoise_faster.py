@@ -60,7 +60,7 @@ def _normalize_search_radius(search_radius, ndim):
         Per-dimension search radii.
     """
     if isinstance(search_radius, (int, np.integer)):
-        return tuple([int(search_radius)] * ndim)
+        search_radius = (int(search_radius),) * ndim
     else:
         search_radius = tuple(int(r) for r in search_radius)
         if len(search_radius) != ndim:
@@ -68,7 +68,9 @@ def _normalize_search_radius(search_radius, ndim):
                 f"search_radius must be int or sequence of length {ndim} "
                 f"(got sequence of length {len(search_radius)})"
             )
-        return search_radius
+    if any(radius < 0 for radius in search_radius):
+        raise ValueError("search_radius values must be non-negative")
+    return search_radius
 
 
 def _pad_spatial(images, pad):

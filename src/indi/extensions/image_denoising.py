@@ -14,7 +14,9 @@ from tqdm import tqdm
 from indi.extensions.cnlm_denoise_faster import collaborative_nlm
 
 
-def image_denoising(data: pd.DataFrame, logger: logging.Logger, settings: dict, info: dict) -> pd.DataFrame:
+def image_denoising(
+    data: pd.DataFrame, logger: logging.Logger, settings: dict, info: dict
+) -> tuple[pd.DataFrame, dict]:
     """Denoise all DWIs in the DataFrame using either:
         - a Non-Local Means (NLM) filter.
         - a custom collaborative NLM (CNLM) filter.
@@ -31,216 +33,190 @@ def image_denoising(data: pd.DataFrame, logger: logging.Logger, settings: dict, 
         info (dict): Dictionary containing additional information about the images, such as dimensions.
 
     Returns:
-        data (pd.DataFrame): DataFrame with denoised images replacing original images.
+        tuple[pd.DataFrame, dict]: The updated DataFrame with denoised images and the updated image metadata.
     """
 
-    # check if denoised images exist, if so load them
-    # otherwise, perform denoising
-    denoised_images_path = os.path.join(settings["session"], "denoised_images.npz")
+    slices = data["slice_integer"].unique()
 
-    if os.path.exists(denoised_images_path):
+    # =============================================================
+    # Basic single image NLM denoising
+    # =============================================================
+    if settings["image_denoising"] == "nlm":
 
-        logger.debug("Denoised images found, loading....")
+        collected_sigmas = []
+        data_temp_old = data.copy()
 
-        image_set = np.load(denoised_images_path)
-        denoised_images = image_set["image_stack_after"]
-        original_images = image_set["image_stack_before"]
-        data["image"] = pd.Series(list(denoised_images), index=data.index)
-        data_temp_old = pd.DataFrame({"image": list(original_images)}, index=data.index)
+        logger.debug("Image denoising with NLM...")
 
-    else:
+        # get a stack of all the DWIs
+        image_before = np.stack(data["image"].values)
 
-        if settings["image_denoising"] == "nlm":
+        # denoise with a non-local means filter
+        images_after = np.zeros(image_before.shape)
 
-            collected_sigmas = []
-            data_temp_old = data.copy()
+        # NLM parameters
+        patch_kw = dict(
+            patch_size=10,
+            patch_distance=20,
+            channel_axis=None,
+            preserve_range=True,
+        )
 
-            logger.debug("Image denoising with NLM...")
-
-            # get a stack of all the DWIs
-            image_before = np.stack(data["image"].values)
-
-            # denoise with a non-local means filter
-            images_after = np.zeros(image_before.shape)
-
-            # NLM parameters
-            patch_kw = dict(
-                patch_size=10,
-                patch_distance=20,
-                channel_axis=None,
-                preserve_range=True,
+        # denoise the images
+        for i in tqdm(range(len(images_after)), desc="Denoising images with NLM"):
+            sigma_est = estimate_sigma(image_before[i], channel_axis=None)
+            images_after[i] = denoise_nl_means(
+                image_before[i], h=4 * sigma_est, sigma=sigma_est, fast_mode=False, **patch_kw
             )
 
-            # denoise the images
-            for i in tqdm(range(len(images_after)), desc="Denoising images with NLM"):
-                sigma_est = estimate_sigma(image_before[i], channel_axis=None)
-                images_after[i] = denoise_nl_means(
-                    image_before[i], h=4 * sigma_est, sigma=sigma_est, fast_mode=False, **patch_kw
-                )
+        # save the denoised images in the original dataframe
+        data["image"] = pd.Series(list(images_after), index=data.index)
 
-            # save the denoised images in the original dataframe
-            data["image"] = pd.Series(list(images_after), index=data.index)
+    # =============================================================
+    # Custom slice-by-slice denoising (CNLM or ASCM)
+    # =============================================================
+    elif settings["image_denoising"] == "cnlm" or settings["image_denoising"] == "ascm":
 
-            # save denoised images in a compressed numpy array
-            image_stack_after = np.stack(data["image"].values)
-            image_stack_before = np.stack(data_temp_old["image"].values)
-            np.savez_compressed(
-                denoised_images_path, image_stack_after=image_stack_after, image_stack_before=image_stack_before
-            )
+        # in this approach we will denoise slice by slice,
+        # and have a third dimension for the different repeats of the same configuration
+        if settings["image_denoising"] == "ascm":
+            logger.debug("Image denoising with adaptive soft coefficient matching (ASCM)...")
+        if settings["image_denoising"] == "cnlm":
+            logger.debug("Image denoising with collaborative NLM...")
 
-        elif settings["image_denoising"] == "cnlm" or settings["image_denoising"] == "ascm":
+        data_temp_old = data.copy()
 
-            # in this approach we will denoise slice by slice,
-            # and have a third dimension for the different repeats of the same configuration
-            if settings["image_denoising"] == "ascm":
-                logger.debug("Image denoising with adaptive soft coefficient matching (ASCM)...")
-            if settings["image_denoising"] == "cnlm":
-                logger.debug("Image denoising with collaborative NLM...")
+        # Split the direction column into three columns X, Y, Z
+        data[["dir_x", "dir_y", "dir_z"]] = pd.DataFrame(data["diffusion_direction"].tolist(), index=data.index)
 
-            data_temp_old = data.copy()
+        collected_sigmas = []
+        # loop over each slice and denoise separately
+        for slice_idx in slices:
+            slice_data = data[data["slice_integer"] == slice_idx]
 
             # Split the direction column into three columns X, Y, Z
-            data[["dir_x", "dir_y", "dir_z"]] = pd.DataFrame(data["diffusion_direction"].tolist(), index=data.index)
+            slice_data[["dir_x", "dir_y", "dir_z"]] = pd.DataFrame(
+                slice_data["diffusion_direction"].tolist(), index=slice_data.index
+            )
 
-            slices = data["slice_integer"].unique()
+            # how many different configurations of diffusion directions and bvalues do we have
+            unique_configs = slice_data[["b_value_original", "dir_x", "dir_y", "dir_z"]].drop_duplicates()
 
-            collected_sigmas = []
-            # loop over each slice and denoise separately
-            for slice_idx in slices:
-                slice_data = data[data["slice_integer"] == slice_idx]
+            # for each configuration, gather all images
+            for idx, config in tqdm(
+                unique_configs.iterrows(), total=unique_configs.shape[0], desc="Denoising diffusion configurations"
+            ):
+                b_value = config["b_value_original"]
+                dir_x = config["dir_x"]
+                dir_y = config["dir_y"]
+                dir_z = config["dir_z"]
 
-                # Split the direction column into three columns X, Y, Z
-                slice_data[["dir_x", "dir_y", "dir_z"]] = pd.DataFrame(
-                    slice_data["diffusion_direction"].tolist(), index=slice_data.index
-                )
+                # gather all images for this configuration in a 3d numpy array
+                config_images = slice_data[
+                    (slice_data["b_value_original"] == b_value)
+                    & (slice_data["dir_x"] == dir_x)
+                    & (slice_data["dir_y"] == dir_y)
+                    & (slice_data["dir_z"] == dir_z)
+                ]["image"].values
+                config_images = np.stack(config_images, axis=0)
 
-                # how many different configurations of diffusion directions and bvalues do we have
-                unique_configs = slice_data[["b_value_original", "dir_x", "dir_y", "dir_z"]].drop_duplicates()
+                sigma = estimate_sigma_dipy(config_images, N=0)
+                collected_sigmas.append(np.median(sigma))
 
-                # for each configuration, gather all images
-                for idx, config in tqdm(
-                    unique_configs.iterrows(), total=unique_configs.shape[0], desc="Denoising diffusion configurations"
-                ):
-                    b_value = config["b_value_original"]
-                    dir_x = config["dir_x"]
-                    dir_y = config["dir_y"]
-                    dir_z = config["dir_z"]
+                if settings["image_denoising"] == "cnlm":
+                    denoised_images = collaborative_nlm(
+                        config_images,
+                        h=10,
+                        patch_radius=1,
+                        search_radius=[2, 2],
+                        rician=True,
+                        sigma=sigma,
+                    )
+                elif settings["image_denoising"] == "ascm":
+                    denoised_images_low = collaborative_nlm(
+                        config_images, h=10, patch_radius=1, search_radius=10, rician=True, sigma=sigma
+                    )
 
-                    # gather all images for this configuration in a 3d numpy array
-                    config_images = slice_data[
-                        (slice_data["b_value_original"] == b_value)
-                        & (slice_data["dir_x"] == dir_x)
-                        & (slice_data["dir_y"] == dir_y)
-                        & (slice_data["dir_z"] == dir_z)
-                    ]["image"].values
-                    config_images = np.stack(config_images, axis=0)
+                    denoised_images_high = collaborative_nlm(
+                        config_images, h=10, patch_radius=2, search_radius=10, rician=True, sigma=sigma
+                    )
 
-                    sigma = estimate_sigma_dipy(config_images, N=0)
-                    collected_sigmas.append(np.median(sigma))
+                    denoised_images = adaptive_soft_matching(
+                        config_images, denoised_images_low, denoised_images_high, sigma
+                    )
 
-                    if settings["image_denoising"] == "cnlm":
-                        denoised_images = collaborative_nlm(
-                            config_images,
-                            h=10,
-                            patch_radius=1,
-                            search_radius=[2, 2],
-                            rician=True,
-                            sigma=sigma,
-                        )
-                    elif settings["image_denoising"] == "ascm":
-                        denoised_images_low = collaborative_nlm(
-                            config_images, h=10, patch_radius=1, search_radius=10, rician=True, sigma=sigma
-                        )
+                # save the denoised images in the original dataframe for this slice
+                matching_indices = data[
+                    (data["slice_integer"] == slice_idx)
+                    & (data["b_value_original"] == b_value)
+                    & (data["dir_x"] == dir_x)
+                    & (data["dir_y"] == dir_y)
+                    & (data["dir_z"] == dir_z)
+                ].index
+                data.loc[matching_indices, "image"] = pd.Series(list(denoised_images), index=matching_indices)
 
-                        denoised_images_high = collaborative_nlm(
-                            config_images, h=10, patch_radius=2, search_radius=10, rician=True, sigma=sigma
-                        )
+            logger.debug(
+                f"Collected sigmas for slice {slice_idx}: median={np.median(collected_sigmas):.2f}, [{np.quantile(collected_sigmas, 0.25):.2f}, {np.quantile(collected_sigmas, 0.75):.2f}]",
+            )
 
-                        denoised_images = adaptive_soft_matching(
-                            config_images, denoised_images_low, denoised_images_high, sigma
-                        )
+    # =============================================================
+    # DIPY Marcenko-Pastur PCA denoising
+    # =============================================================
+    elif settings["image_denoising"] == "mppca":
 
-                    # save the denoised images in the original dataframe for this slice
-                    matching_indices = data[
-                        (data["slice_integer"] == slice_idx)
-                        & (data["b_value_original"] == b_value)
-                        & (data["dir_x"] == dir_x)
-                        & (data["dir_y"] == dir_y)
-                        & (data["dir_z"] == dir_z)
-                    ].index
-                    data.loc[matching_indices, "image"] = pd.Series(list(denoised_images), index=matching_indices)
+        logger.debug("Image denoising with Marcenko-Pastur PCA...")
 
-                logger.debug(
-                    f"Collected sigmas for slice {slice_idx}: median={np.median(collected_sigmas):.2f}, [{np.quantile(collected_sigmas, 0.25):.2f}, {np.quantile(collected_sigmas, 0.75):.2f}]",
-                )
+        data_temp_old = data.copy()
 
-            # # save denoised images in a compressed numpy array
-            # image_stack_after = np.stack(data["image"].values)
-            # image_stack_before = np.stack(data_temp_old["image"].values)
-            # np.savez_compressed(
-            #     denoised_images_path, image_stack_after=image_stack_after, image_stack_before=image_stack_before
-            # )
+        collected_sigmas = []
+        # loop and denoise each slice separately
+        for slice in slices:
+            data_slice = data[data["slice_integer"] == slice]
 
-        elif settings["image_denoising"] == "mppca":
-            logger.debug("Image denoising with Marcenko-Pastur PCA...")
+            slice_images = np.stack(data_slice["image"].values, axis=-1)
+            # store_slice_images = slice_images.copy()
 
-            data_temp_old = data.copy()
+            # add an empty dimension in the third axis to match the expected 4D array shape
+            slice_images = slice_images[:, :, np.newaxis, :]
 
-            # how many slices do we have?
-            unique_slices = data["slice_integer"].unique()
+            # number of volumes
+            num_volumes = slice_images.shape[-1]
 
-            collected_sigmas = []
-            # loop and denoise each slice separately
-            for slice in unique_slices:
-                data_slice = data[data["slice_integer"] == slice]
+            # find the minimum patch radius based on the number of volumes
+            def patch_size(radius):
+                return (2 * radius + 1) ** 2
 
-                slice_images = np.stack(data_slice["image"].values, axis=-1)
-                # store_slice_images = slice_images.copy()
+            radius = 2
+            while patch_size(radius) < num_volumes:
+                radius += 1
 
-                # add an empty dimension in the third axis to match the expected 4D array shape
-                slice_images = slice_images[:, :, np.newaxis, :]
+            # I need to decrement the radius by 1 to get noticeable denoising effects
+            radius = radius - 1
 
-                # number of volumes
-                num_volumes = slice_images.shape[-1]
+            if slice == slices[0]:
+                logger.debug("MP-PCA denoising with patch radius: %s", radius)
 
-                # find the minimum patch radius based on the number of volumes
-                def patch_size(radius):
-                    return (2 * radius + 1) ** 2
+            # denoise images
+            patch_radius = [radius, radius, 1]
+            slice_images_denoised, sigma = mppca(
+                slice_images, patch_radius=patch_radius, return_sigma=True, pca_method="svd"
+            )
+            if settings["debug"]:
+                # collect sigmas
+                collected_sigmas.append(sigma[:, :, 0])
 
-                radius = 2
-                while patch_size(radius) < num_volumes:
-                    radius += 1
+            slice_images_denoised = np.squeeze(slice_images_denoised, axis=2)
 
-                # I need to decrement the radius by 1 to get noticeable denoising effects
-                radius = radius - 1
+            # Find the index that matches all conditions
+            mask = data["slice_integer"] == slice
+            matching_indices = data[mask].index
 
-                if slice == unique_slices[0]:
-                    logger.debug("MP-PCA denoising with patch radius: %s", radius)
+            # Assign the denoised images back to the original data
+            for i, idx in enumerate(matching_indices):
+                data.at[idx, "image"] = slice_images_denoised[:, :, i]
 
-                # denoise images
-                patch_radius = [radius, radius, 1]
-                slice_images_denoised, sigma = mppca(
-                    slice_images, patch_radius=patch_radius, return_sigma=True, pca_method="svd"
-                )
-                if settings["debug"]:
-                    # collect sigmas
-                    collected_sigmas.append(sigma[:, :, 0])
-
-                slice_images_denoised = np.squeeze(slice_images_denoised, axis=2)
-
-                # Find the index that matches all conditions
-                mask = data["slice_integer"] == slice
-                matching_indices = data[mask].index
-
-                # Assign the denoised images back to the original data
-                for i, idx in enumerate(matching_indices):
-                    data.at[idx, "image"] = slice_images_denoised[:, :, i]
-
+    # Plot denoising results for each slice
     if settings["debug"]:
-
-        # make a plot for each slice
-        # unique slices
-        slices = data.slice_integer.unique()
 
         data_temp_old["slice_integer"] = data["slice_integer"]
 

@@ -247,8 +247,8 @@ def get_nii_pixel_array(nii_px_array: NDArray, c_slice_idx: int, c_frame_idx: in
         factor = settings["img_interp_factor"]
         new_shape = (round(img.shape[0] * factor), round(img.shape[1] * factor))
 
-        interpolated = resample(img, new_shape[0] * 2, axis=0, window=("tukey", 0.4))
-        interpolated = resample(interpolated, new_shape[1] * 2, axis=1, window=("tukey", 0.4))
+        interpolated = resample(img, new_shape[0], axis=0, window=("tukey", 0.4))
+        interpolated = resample(interpolated, new_shape[1], axis=1, window=("tukey", 0.4))
 
         img = interpolated
         # zero any negative pixels after interpolation
@@ -1385,12 +1385,6 @@ def read_and_process_pandas(logger: logging, settings: dict) -> tuple[pd.DataFra
     ), "Number of pixel slices does not match the number of entries in the dataframe."
     data["image"] = pd.Series([x for x in pixel_values])
 
-    # interpolate images if img_interp_factor > 1
-    if "img_interp_factor" in settings and settings["img_interp_factor"] != 1:
-        data, info = interpolate_dicom_pixel_values(
-            data, info, logger, image_type="mag", factor=settings["img_interp_factor"]
-        )
-
     if settings["complex_data"]:
         save_path = os.path.join(settings["dicom_folder_phase"], "images.h5")
         with h5py.File(save_path, "r") as hf:
@@ -1399,12 +1393,6 @@ def read_and_process_pandas(logger: logging, settings: dict) -> tuple[pd.DataFra
             len(pixel_values_phase) == data_phase.shape[0]
         ), "Number of pixel slices does not match the number of entries in the dataframe."
         data_phase["image"] = pd.Series([x for x in pixel_values_phase])
-
-        # interpolate images if img_interp_factor > 1
-        if "img_interp_factor" in settings and settings["img_interp_factor"] != 1:
-            data_phase, info = interpolate_dicom_pixel_values(
-                data, info, logger, image_type="phase", factor=settings["img_interp_factor"]
-            )
 
     # check if manufacturer is in the info dict
     if "manufacturer" not in info:
@@ -1495,7 +1483,7 @@ def read_and_process_dicoms(
         # check rows and columns
         info_phase = check_rows_and_columns(data_phase, info_phase, logger)
         # interpolate images if img_interp_factor > 1
-        if "img_interp_factor" in settings and settings["img_interp_factor"] > 1:
+        if "img_interp_factor" in settings and settings["img_interp_factor"] != 1:
             data_phase, info_phase = interpolate_dicom_pixel_values(
                 data_phase, info_phase, logger, image_type="phase", factor=settings["img_interp_factor"]
             )

@@ -51,11 +51,6 @@ def crop_images(
 
     global_crop_mask = sum(mask_3c[i] for i in range(mask_3c.shape[0]))
     crop_mask = global_crop_mask != 0
-    if settings["img_interp_factor_post_denoising"] != 1:
-        # create a new mask with half the size of the original mask
-        crop_mask_smaller = crop_mask[
-            :: settings["img_interp_factor_post_denoising"], :: settings["img_interp_factor_post_denoising"]
-        ]
 
     # pad mask but beware of not going out of the FOV limits
     pad_len = 5
@@ -67,6 +62,12 @@ def crop_images(
         x_pad[0][0] - pad_len_x : x_pad[0][-1] + pad_len_x,
         y_pad[0][0] - pad_len_y : y_pad[0][-1] + pad_len_y,
     ] = True
+
+    if settings["img_interp_factor_post_denoising"] != 1:
+        # Downsample the padded mask for registration-side arrays.
+        crop_mask_smaller = crop_mask[
+            :: settings["img_interp_factor_post_denoising"], :: settings["img_interp_factor_post_denoising"]
+        ]
 
     # crop the heart mask, registration mask and average images
     mask_3c = mask_3c[np.ix_(np.repeat(True, info["n_slices"]), crop_mask.any(1), crop_mask.any(0))]
