@@ -165,6 +165,7 @@ def test_fix_angle_wrap_with_jump():
     """Ensure large angle jump zeros out subsequent values."""
     angles = np.array([0.0, 10.0, 20.0, 120.0, 130.0])
     corrected_angles = ha_line_profiles.fix_angle_wrap(angles, angle_jump=45)
+    assert corrected_angles.shape == angles.shape
     # After the detected jump (20 -> 120), all subsequent values should be NaN
     assert np.all(np.isnan(corrected_angles[3:]))
     # Earlier values are preserved
