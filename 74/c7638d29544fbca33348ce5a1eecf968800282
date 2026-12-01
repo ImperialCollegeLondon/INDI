@@ -1,0 +1,14 @@
+tests/ha_lines_profiles_test.py
+  h_e76403a1cd4bf1 168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74c7638d29544fbca33348ce5a1eecf968800282",
+  "prompts": {},
+  "humans": {
+    "h_e76403a1cd4bf1": {
+      "author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
