@@ -1,0 +1,128 @@
+tests/test_ha_line_profiles.py
+  s_01939d4999df27::t_ef18c83b19fb31 146-147
+  s_01939d4999df27::t_80866ec4bb1aca 159,161,166-167,170
+  s_01939d4999df27::t_647ceab074f2ca 28,32,36-43,46,48,58,91,97,99,112,115-121,124-125,132,136-139,141-143,149,151
+  s_01939d4999df27::t_5070a5acc8b7f3 148
+  s_01939d4999df27::t_0824bf85cdcaf9 158
+  h_e76403a1cd4bf1 18,24,26,104
+  s_8f31c99370f813::t_2818a36d347295 2,5,19-20
+  s_8f31c99370f813::t_6488ee6a18575c 10,21,67,71,74-78
+  s_8f31c99370f813::t_9b931b1e5d5e0a 22
+  s_90f16a6612f59e::t_e104a02f98e2a0 49,51,57,60,68,79,126,131,135,140,145,150,152,160,169,171
+  s_90f16a6612f59e::t_87857030371eeb 127-128
+tests/test_read_and_pre_process_data.py
+  s_01939d4999df27::t_2050ad70535405 77
+  s_01939d4999df27::t_7cee68d6089ae5 78
+  s_865b4ba5402cde::t_08abf678886971 2,58,75
+  s_f0cf2fafc7a78e::t_6a08f5a5c5d898 20,22-32,47,52-54,126-128,130,155-156,170,179,188
+  s_8f31c99370f813::t_ba1deff48d7bc5 124,153,167
+  s_8f31c99370f813::t_2818a36d347295 1,81,105,112,122,151,165,176,185
+  s_8f31c99370f813::t_6488ee6a18575c 13,21,33-39,63,121,123,150,152,164,166
+tests/conftest.py
+  h_e76403a1cd4bf1 34,42
+  s_fe36bacc731053::t_07bf4f71abdd7c 1,3-5,7-12,14-17,39,41
+  s_f0cf2fafc7a78e::t_6a08f5a5c5d898 6,18,20-24,26-31,36-38,43-47
+  s_f0cf2fafc7a78e::t_404429ff1a14f5 33,49-58
+  s_8f31c99370f813::t_2818a36d347295 2,13
+  s_8f31c99370f813::t_6488ee6a18575c 19,25,32,40,48
+  s_90f16a6612f59e::t_e104a02f98e2a0 35
+tests/test_tensor_fittings.py
+  s_f0cf2fafc7a78e::t_404429ff1a14f5 34,44,46-47
+  h_e76403a1cd4bf1 43,45,48
+  s_8f31c99370f813::t_6488ee6a18575c 2,4,12-14,16-19
+  s_8f31c99370f813::t_9b931b1e5d5e0a 20
+  s_8f31c99370f813::t_2818a36d347295 1,15
+  s_90f16a6612f59e::t_e104a02f98e2a0 54,67,71-72,74
+  s_90f16a6612f59e::t_07faada79f6ca8 26-30
+tests/test_extensions.py
+  s_90f16a6612f59e::t_e104a02f98e2a0 13,29,40,43,55,59
+  s_90f16a6612f59e::t_87857030371eeb 33-34
+tests/test_get_fa_md.py
+  s_8828eb44044511::t_c8fd3c6198e036 1-39
+  s_b302fbb6d89b76::t_067aa30562034a 40-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf5b37a7049dcb71c384a965ae2ac0a8be1d5a93",
+  "prompts": {},
+  "humans": {
+    "h_e76403a1cd4bf1": {
+      "author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  },
+  "sessions": {
+    "s_01939d4999df27": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "8e75a0dc-8842-47fb-b311-6ec2e00113f9",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_23d6a95578cf3a": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "6f85d404-850a-41ad-90c7-a9684f4b87b9",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_865b4ba5402cde": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "5c97544a-e5ba-495e-8f16-2599af23f17e",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_8828eb44044511": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "e22519e9-5b87-4e51-afeb-250b043b5c6c",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_8f31c99370f813": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "6b386119-09d6-4c86-890f-bb094b996271",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_90f16a6612f59e": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "ffdb2490-83e5-4278-966d-af799e3a30c6",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_b302fbb6d89b76": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "dfb60a6b-d663-4156-8dda-a7f791476a7d",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_f0cf2fafc7a78e": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "29691320-a6d1-4fb7-a3f2-755bae62033b",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    },
+    "s_fe36bacc731053": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "1ef3ef6b-275f-4a51-a5a9-b4633db0bf68",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
