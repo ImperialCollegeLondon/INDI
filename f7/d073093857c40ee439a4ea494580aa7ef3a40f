@@ -1,0 +1,24 @@
+tests/conftest.py
+  s_7d95b0efd58e10::t_3174dd4fa6f4cc 24-35,38-39,42,50,52,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7d073093857c40ee439a4ea494580aa7ef3a40f",
+  "prompts": {},
+  "humans": {
+    "h_e76403a1cd4bf1": {
+      "author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  },
+  "sessions": {
+    "s_7d95b0efd58e10": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "de1914bf-e452-466e-b750-2759030f9a30",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
