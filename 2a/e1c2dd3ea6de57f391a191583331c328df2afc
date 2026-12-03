@@ -1,0 +1,30 @@
+tests/test_ha_line_profiles.py
+  s_772e81d61a831d::t_b26a4623c19f2d 66,68,71
+  s_772e81d61a831d::t_74f195d4996622 3,7,11-12
+  s_772e81d61a831d::t_6f983124e4d413 23-24,26-32,35-51,54-55,57-58,60-61,63-65,67,69-70,75-77,79-83
+  s_772e81d61a831d::t_029958bfffa32f 106,108-131,134-180,182-196,198
+  s_772e81d61a831d::t_0f7c5e5fb637ee 181
+  s_772e81d61a831d::t_36991f92e973a5 197
+  s_772e81d61a831d::t_9c47074509f75d 13,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ae1c2dd3ea6de57f391a191583331c328df2afc",
+  "prompts": {},
+  "humans": {
+    "h_e76403a1cd4bf1": {
+      "author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  },
+  "sessions": {
+    "s_772e81d61a831d": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "57848a51-ed4a-4107-9fda-ba57cddc3070",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
