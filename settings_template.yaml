@@ -53,8 +53,6 @@ remove_outliers_with_ai: False
 # ========================================================================================
 # None, nlm, cnlm, ascm, mppca
 image_denoising: mppca
-# MP-PCA denoising parameters
-img_interp_factor_post_denoising: 1
 
 # ========================================================================================
 # MISC

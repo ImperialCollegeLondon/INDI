@@ -15,7 +15,6 @@ import pandas as pd
 import py7zr
 from dotenv import dotenv_values
 from numpy.typing import NDArray
-from scipy.signal import resample
 
 from indi.extensions.find_rr_outliers import (
     check_mostly_identical_mad,
@@ -27,7 +26,6 @@ from indi.extensions.read_data.dicom_to_h5_csv import (
     check_global_info,
     check_rows_and_columns,
     get_data_from_dicoms,
-    interpolate_dicom_pixel_values,
     scale_dicom_pixel_values,
     tweak_directions_and_b_values,
 )
@@ -234,25 +232,12 @@ def get_nii_pixel_array(nii_px_array: NDArray, c_slice_idx: int, c_frame_idx: in
             ``(rows, cols, n_slices, n_frames)``.
         c_slice_idx (int): Slice index to extract.
         c_frame_idx (int): Frame (volume) index to extract.
-        settings (dict): Configuration dict; ``"img_interp_factor"`` triggers
-            cubic-spline upsampling when greater than ``1``.
 
     Returns:
         img (NDArray): 2-D image array, rotated 90° and optionally interpolated.
     """
 
     img = np.rot90(nii_px_array[:, :, c_slice_idx, c_frame_idx], k=1, axes=(0, 1))
-
-    if "img_interp_factor" in settings and settings["img_interp_factor"] != 1:
-        factor = settings["img_interp_factor"]
-        new_shape = (round(img.shape[0] * factor), round(img.shape[1] * factor))
-
-        interpolated = resample(img, new_shape[0], axis=0, window=("tukey", 0.4))
-        interpolated = resample(interpolated, new_shape[1], axis=1, window=("tukey", 0.4))
-
-        img = interpolated
-        # zero any negative pixels after interpolation
-        img[img < 0] = 0
 
     return img
 
@@ -310,7 +295,7 @@ def read_and_process_niis(
         list_nii (list): Relative paths of ``.nii`` files inside
             ``settings["dicom_folder"]``.
         settings (dict): Runtime configuration; relevant keys include
-            ``"dicom_folder"`` and ``"img_interp_factor"``.
+            ``"dicom_folder"``.
         info (dict): Metadata dict to populate with global header info.
         logger (logging.Logger): Logger for debug and informational messages.
 
@@ -462,22 +447,6 @@ def read_and_process_niis(
                         json_header,
                     )
                 )
-
-    if "img_interp_factor" in settings and settings["img_interp_factor"] != 1:
-        factor = settings["img_interp_factor"]
-        header_info["pixel_spacing"] = [
-            header_info["pixel_spacing"][0] / settings["img_interp_factor"],
-            header_info["pixel_spacing"][1] / settings["img_interp_factor"],
-        ]
-
-        # update rows and columns in info dict
-        old_rows_column = [info["Rows"], info["Columns"]]
-        info["Rows"] *= factor
-        info["Columns"] *= factor
-
-        logger.debug(
-            f"Image matrix interpolated from {old_rows_column[0]} x {old_rows_column[1]} to {info["Rows"]} x {info["Columns"]}."
-        )
 
     df = pd.DataFrame(
         df,
@@ -1439,8 +1408,7 @@ def read_and_process_dicoms(
             ``settings["dicom_folder_phase"]`` (may be empty).
         logger (logging.Logger): Logger for progress and error messages.
         settings (dict): Runtime configuration including ``"complex_data"``,
-            ``"dicom_folder"``, ``"workflow_mode"``, and
-            ``"img_interp_factor"`` keys.
+            ``"dicom_folder"``, ``"workflow_mode"``
 
     Returns:
         data (pd.DataFrame): The magnitude DataFrame with images in the ``image`` column.
@@ -1462,11 +1430,6 @@ def read_and_process_dicoms(
     data = scale_dicom_pixel_values(data)
     # check rows and columns
     info = check_rows_and_columns(data, info, logger)
-    # interpolate images if img_interp_factor > 1
-    if "img_interp_factor" in settings and settings["img_interp_factor"] != 1:
-        data, info = interpolate_dicom_pixel_values(
-            data, info, logger, image_type="mag", factor=settings["img_interp_factor"]
-        )
 
     # replace the nan directions with (0.0, 0.0, 0.0)
     data = tweak_directions_and_b_values(data)
@@ -1482,11 +1445,7 @@ def read_and_process_dicoms(
         data_phase = scale_dicom_pixel_values(data_phase)
         # check rows and columns
         info_phase = check_rows_and_columns(data_phase, info_phase, logger)
-        # interpolate images if img_interp_factor > 1
-        if "img_interp_factor" in settings and settings["img_interp_factor"] != 1:
-            data_phase, info_phase = interpolate_dicom_pixel_values(
-                data_phase, info_phase, logger, image_type="phase", factor=settings["img_interp_factor"]
-            )
+
         data_phase = tweak_directions_and_b_values(data_phase)
 
         # check if the magnitude and phase tables match

@@ -7,7 +7,6 @@ import pandas as pd
 from dipy.denoise.adaptive_soft_matching import adaptive_soft_matching
 from dipy.denoise.localpca import mppca
 from dipy.denoise.noise_estimate import estimate_sigma as estimate_sigma_dipy
-from scipy.signal import resample
 from skimage.restoration import denoise_nl_means, estimate_sigma
 from tqdm import tqdm
 
@@ -15,8 +14,10 @@ from indi.extensions.cnlm_denoise_faster import collaborative_nlm
 
 
 def image_denoising(
-    data: pd.DataFrame, logger: logging.Logger, settings: dict, info: dict
-) -> tuple[pd.DataFrame, dict]:
+    data: pd.DataFrame,
+    logger: logging.Logger,
+    settings: dict,
+) -> pd.DataFrame:
     """Denoise all DWIs in the DataFrame using either:
         - a Non-Local Means (NLM) filter.
         - a custom collaborative NLM (CNLM) filter.
@@ -30,10 +31,9 @@ def image_denoising(
         logger (logging.Logger): Logger instance for debug output.
         settings (dict): Dictionary of configuration settings. Must include 'debug'
             (bool) and optionally 'debug_folder' (str) if debug is True.
-        info (dict): Dictionary containing additional information about the images, such as dimensions.
 
     Returns:
-        tuple[pd.DataFrame, dict]: The updated DataFrame with denoised images and the updated image metadata.
+        pd.DataFrame: The updated DataFrame with denoised images
     """
 
     slices = data["slice_integer"].unique()
@@ -314,55 +314,7 @@ def image_denoising(
                 )
                 plt.close()
 
-    if settings["img_interp_factor_post_denoising"] != 1:
-        logger.debug(
-            "Interpolating images after denoising by a factor of %d", settings["img_interp_factor_post_denoising"]
-        )
-        for slice_idx in slices:
-            images = data[data["slice_integer"] == slice_idx]["image"].values
-            images = np.stack(images, axis=0)
-
-            images_temp = np.zeros(
-                (
-                    images.shape[0],
-                    images.shape[1] * settings["img_interp_factor_post_denoising"],
-                    images.shape[2] * settings["img_interp_factor_post_denoising"],
-                )
-            )
-            for idx, img in enumerate(images):
-
-                img = resample(
-                    img,
-                    img.shape[0] * settings["img_interp_factor_post_denoising"],
-                    axis=0,
-                    window=("tukey", 0.4),
-                )
-                img = resample(
-                    img,
-                    img.shape[1] * settings["img_interp_factor_post_denoising"],
-                    axis=1,
-                    window=("tukey", 0.4),
-                )
-                images_temp[idx] = img
-
-            slice_images_denoised = images_temp
-            # Find the index that matches all conditions
-            mask = data["slice_integer"] == slice_idx
-            matching_indices = data[mask].index
-
-            # Assign the denoised images back to the original data
-            for i, idx in enumerate(matching_indices):
-                data.at[idx, "image"] = slice_images_denoised[i]
-
-        info["Rows"] *= settings["img_interp_factor_post_denoising"]
-        info["Columns"] *= settings["img_interp_factor_post_denoising"]
-        info["img_size"] = [info["Rows"], info["Columns"]]
-        info["pixel_spacing"] = [
-            info["pixel_spacing"][0] / settings["img_interp_factor_post_denoising"],
-            info["pixel_spacing"][1] / settings["img_interp_factor_post_denoising"],
-        ]
-
-    return data, info
+    return data
 
 
 def add_k_space_padding(image, final_shape):

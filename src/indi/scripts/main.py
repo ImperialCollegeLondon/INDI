@@ -30,6 +30,7 @@ from indi.extensions.get_tensor_orientation_maps import get_tensor_orientation_m
 from indi.extensions.ha_line_profiles import get_ha_line_profiles_and_distance_maps
 from indi.extensions.heart_segmentation import get_average_images, heart_segmentation
 from indi.extensions.image_denoising import image_denoising
+from indi.extensions.image_interpolation import image_interpolation
 from indi.extensions.image_registration import image_registration
 from indi.extensions.initial_setup import initial_setup
 from indi.extensions.phase_correction_for_complex_averaging import phase_correction_for_complex_averaging
@@ -132,7 +133,7 @@ def main() -> None:
             # Image denoising of all DWIs
             # =========================================================
             if settings["image_denoising"] != "None":
-                data, info = image_denoising(data, logger, settings, info)
+                data = image_denoising(data, logger, settings)
 
             # =========================================================
             # Remove outliers (pre-segmentation)
@@ -240,6 +241,14 @@ def main() -> None:
             # =========================================================
             if settings["complex_data"]:
                 data = complex_averaging(data, logger)
+
+            # =========================================================
+            # Image interpolation
+            # =========================================================
+            if settings["img_interp_factor"] != 1:
+                data, info, ref_images, mask_3c, average_images, segmentation = image_interpolation(
+                    data, logger, settings, info, ref_images, mask_3c, average_images, segmentation
+                )
 
             # =========================================================
             # Calculate tensor
