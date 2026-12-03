@@ -49,10 +49,10 @@ remove_outliers_manually_pre: True
 remove_outliers_with_ai: False
 
 # ========================================================================================
-# DWIs NLM DENOISING
+# DWIs DENOISING
 # ========================================================================================
-# True, False
-image_denoising: False
+# None, nlm, cnlm, ascm, mppca
+image_denoising: mppca
 
 # ========================================================================================
 # MISC

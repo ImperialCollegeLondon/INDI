@@ -53,7 +53,10 @@ def crop_images(
     crop_mask = global_crop_mask != 0
 
     # pad mask but beware of not going out of the FOV limits
-    pad_len = 5
+    if settings["img_interp_factor"] != 1:
+        pad_len = round(5 / settings["img_interp_factor"])
+    else:
+        pad_len = 4
     x_pad = np.ix_(crop_mask.any(1))
     y_pad = np.ix_(crop_mask.any(0))
     pad_len_x = min([pad_len, x_pad[0][0], crop_mask.shape[0] - x_pad[0][-1]])
@@ -457,6 +460,7 @@ def crop_fov(
     logger.info("Images cropped based on segmentation.")
 
     for slice_idx in slices:
+
         # crop the images before registration
         registration_image_data[slice_idx]["img_pre_reg"] = registration_image_data[slice_idx]["img_pre_reg"][
             np.ix_(

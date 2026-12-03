@@ -4,11 +4,25 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from dipy.denoise.adaptive_soft_matching import adaptive_soft_matching
+from dipy.denoise.localpca import mppca
+from dipy.denoise.noise_estimate import estimate_sigma as estimate_sigma_dipy
 from skimage.restoration import denoise_nl_means, estimate_sigma
+from tqdm import tqdm
+
+from indi.extensions.cnlm_denoise_faster import collaborative_nlm
 
 
-def image_denoising(data: pd.DataFrame, logger: logging.Logger, settings: dict) -> pd.DataFrame:
-    """Denoise all DWIs in the DataFrame using a Non-Local Means (NLM) filter.
+def image_denoising(
+    data: pd.DataFrame,
+    logger: logging.Logger,
+    settings: dict,
+) -> pd.DataFrame:
+    """Denoise all DWIs in the DataFrame using either:
+        - a Non-Local Means (NLM) filter.
+        - a custom collaborative NLM (CNLM) filter.
+        - a custom adaptive soft coefficient matching (ASCM) filter.
+        - an MP-PCA (Marchenko-Pastur Principal Component Analysis) filter.
 
     The denoised images replace the original images in the input DataFrame.
 
@@ -19,63 +33,344 @@ def image_denoising(data: pd.DataFrame, logger: logging.Logger, settings: dict) 
             (bool) and optionally 'debug_folder' (str) if debug is True.
 
     Returns:
-        data (pd.DataFrame): DataFrame with denoised images replacing original images.
+        pd.DataFrame: The updated DataFrame with denoised images
     """
 
-    logger.debug("Image denoising with NLM")
+    slices = data["slice_integer"].unique()
 
-    # get a stack of all the DWIs
-    image_stack = np.stack(data["image"].values)
+    # =============================================================
+    # Basic single image NLM denoising
+    # =============================================================
+    if settings["image_denoising"] == "nlm":
 
-    # denoise with a non-local means filter
-    denoise_image_stack = np.zeros(image_stack.shape)
-    # NLM parameters
-    patch_kw = dict(
-        patch_size=10,
-        patch_distance=20,
-        channel_axis=None,
-        preserve_range=True,
-    )
+        collected_sigmas = []
+        data_temp_old = data.copy()
 
-    # denoise the images
-    for i in range(len(denoise_image_stack)):
-        sigma_est = estimate_sigma(image_stack[i], channel_axis=None)
-        denoise_image_stack[i] = denoise_nl_means(
-            image_stack[i], h=4 * sigma_est, sigma=sigma_est, fast_mode=False, **patch_kw
+        logger.debug("Image denoising with NLM...")
+
+        # get a stack of all the DWIs
+        image_before = np.stack(data["image"].values)
+
+        # denoise with a non-local means filter
+        images_after = np.zeros(image_before.shape)
+
+        # NLM parameters
+        patch_kw = dict(
+            patch_size=10,
+            patch_distance=20,
+            channel_axis=None,
+            preserve_range=True,
         )
 
-    n_images = len(denoise_image_stack)
-    # save the denoised images in the original dataframe
-    df_temp = pd.DataFrame.from_records(denoise_image_stack[:, None])
-    data["image"] = df_temp
+        # denoise the images
+        for i in tqdm(range(len(images_after)), desc="Denoising images with NLM"):
+            sigma_est = estimate_sigma(image_before[i], channel_axis=None)
+            images_after[i] = denoise_nl_means(
+                image_before[i], h=4 * sigma_est, sigma=sigma_est, fast_mode=False, **patch_kw
+            )
 
+        # save the denoised images in the original dataframe
+        data["image"] = pd.Series(list(images_after), index=data.index)
+
+    # =============================================================
+    # Custom slice-by-slice denoising (CNLM or ASCM)
+    # =============================================================
+    elif settings["image_denoising"] == "cnlm" or settings["image_denoising"] == "ascm":
+
+        # in this approach we will denoise slice by slice,
+        # and have a third dimension for the different repeats of the same configuration
+        if settings["image_denoising"] == "ascm":
+            logger.debug("Image denoising with adaptive soft coefficient matching (ASCM)...")
+        if settings["image_denoising"] == "cnlm":
+            logger.debug("Image denoising with collaborative NLM...")
+
+        data_temp_old = data.copy()
+
+        # Split the direction column into three columns X, Y, Z
+        data[["dir_x", "dir_y", "dir_z"]] = pd.DataFrame(data["diffusion_direction"].tolist(), index=data.index)
+
+        collected_sigmas = []
+        # loop over each slice and denoise separately
+        for slice_idx in slices:
+            slice_data = data[data["slice_integer"] == slice_idx]
+
+            # Split the direction column into three columns X, Y, Z
+            slice_data[["dir_x", "dir_y", "dir_z"]] = pd.DataFrame(
+                slice_data["diffusion_direction"].tolist(), index=slice_data.index
+            )
+
+            # how many different configurations of diffusion directions and bvalues do we have
+            unique_configs = slice_data[["b_value_original", "dir_x", "dir_y", "dir_z"]].drop_duplicates()
+
+            # for each configuration, gather all images
+            for idx, config in tqdm(
+                unique_configs.iterrows(), total=unique_configs.shape[0], desc="Denoising diffusion configurations"
+            ):
+                b_value = config["b_value_original"]
+                dir_x = config["dir_x"]
+                dir_y = config["dir_y"]
+                dir_z = config["dir_z"]
+
+                # gather all images for this configuration in a 3d numpy array
+                config_images = slice_data[
+                    (slice_data["b_value_original"] == b_value)
+                    & (slice_data["dir_x"] == dir_x)
+                    & (slice_data["dir_y"] == dir_y)
+                    & (slice_data["dir_z"] == dir_z)
+                ]["image"].values
+                config_images = np.stack(config_images, axis=0)
+
+                sigma = estimate_sigma_dipy(config_images, N=0)
+                collected_sigmas.append(np.median(sigma))
+
+                if settings["image_denoising"] == "cnlm":
+                    denoised_images = collaborative_nlm(
+                        config_images,
+                        h=sigma,
+                        patch_radius=1,
+                        search_radius=[2, 2],
+                        rician=True,
+                        sigma=sigma,
+                    )
+                elif settings["image_denoising"] == "ascm":
+                    denoised_images_low = collaborative_nlm(
+                        config_images, h=sigma, patch_radius=1, search_radius=10, rician=True, sigma=sigma
+                    )
+
+                    denoised_images_high = collaborative_nlm(
+                        config_images, h=sigma, patch_radius=2, search_radius=10, rician=True, sigma=sigma
+                    )
+
+                    denoised_images = adaptive_soft_matching(
+                        config_images, denoised_images_low, denoised_images_high, sigma
+                    )
+
+                # save the denoised images in the original dataframe for this slice
+                matching_indices = data[
+                    (data["slice_integer"] == slice_idx)
+                    & (data["b_value_original"] == b_value)
+                    & (data["dir_x"] == dir_x)
+                    & (data["dir_y"] == dir_y)
+                    & (data["dir_z"] == dir_z)
+                ].index
+                data.loc[matching_indices, "image"] = pd.Series(list(denoised_images), index=matching_indices)
+
+            logger.debug(
+                f"Collected sigmas for slice {slice_idx}: median={np.median(collected_sigmas):.2f}, [{np.quantile(collected_sigmas, 0.25):.2f}, {np.quantile(collected_sigmas, 0.75):.2f}]",
+            )
+
+    # =============================================================
+    # DIPY Marcenko-Pastur PCA denoising
+    # =============================================================
+    elif settings["image_denoising"] == "mppca":
+
+        logger.debug("Image denoising with Marcenko-Pastur PCA...")
+
+        data_temp_old = data.copy()
+
+        collected_sigmas = []
+        # loop and denoise each slice separately
+        for slice in slices:
+            data_slice = data[data["slice_integer"] == slice]
+
+            slice_images = np.stack(data_slice["image"].values, axis=-1)
+            # store_slice_images = slice_images.copy()
+
+            # add an empty dimension in the third axis to match the expected 4D array shape
+            slice_images = slice_images[:, :, np.newaxis, :]
+
+            # number of volumes
+            num_volumes = slice_images.shape[-1]
+
+            # find the minimum patch radius based on the number of volumes
+            def patch_size(radius):
+                return (2 * radius + 1) ** 2
+
+            radius = 2
+            while patch_size(radius) < num_volumes:
+                radius += 1
+
+            # I need to decrement the radius by 1 to get noticeable denoising effects
+            radius = radius - 1
+
+            if slice == slices[0]:
+                logger.debug("MP-PCA denoising with patch radius: %s", radius)
+
+            # denoise images
+            patch_radius = [radius, radius, 1]
+            slice_images_denoised, sigma = mppca(
+                slice_images, patch_radius=patch_radius, return_sigma=True, pca_method="svd"
+            )
+            if settings["debug"]:
+                # collect sigmas
+                collected_sigmas.append(sigma[:, :, 0])
+
+            slice_images_denoised = np.squeeze(slice_images_denoised, axis=2)
+
+            # Find the index that matches all conditions
+            mask = data["slice_integer"] == slice
+            matching_indices = data[mask].index
+
+            # Assign the denoised images back to the original data
+            for i, idx in enumerate(matching_indices):
+                data.at[idx, "image"] = slice_images_denoised[:, :, i]
+
+    # Plot denoising results for each slice
     if settings["debug"]:
-        # display some examples of the original and denoised images
-        # get 5 random numbers between 0 and n_images
-        random_numbers = np.random.randint(0, n_images, 5)
-        # sort the random numbers
-        random_numbers.sort()
 
-        # display the images
-        fig, axes = plt.subplots(2, 5, figsize=(15, 5))
-        for i, ax in enumerate(axes.flat):
-            if i < 5:
-                ax.imshow(image_stack[random_numbers[i]], cmap="gray")
-                ax.set_title(f"Original {random_numbers[i]}")
-            else:
-                ax.imshow(denoise_image_stack[random_numbers[i - 5]], cmap="gray")
-                ax.set_title(f"Denoised {random_numbers[i - 5]}")
-            ax.axis("off")
-        plt.savefig(
-            os.path.join(
-                settings["debug_folder"],
-                "image_denoising_examples.png",
-            ),
-            dpi=100,
-            bbox_inches="tight",
-            pad_inches=0,
-            transparent=False,
-        )
-        plt.close()
+        data_temp_old["slice_integer"] = data["slice_integer"]
+
+        for slice_idx in slices:
+            images_before_slice = data_temp_old[data_temp_old["slice_integer"] == slice_idx]["image"].values
+            images_after_slice = data[data["slice_integer"] == slice_idx]["image"].values
+            images_before_slice = np.stack(images_before_slice, axis=0)
+            images_after_slice = np.stack(images_after_slice, axis=0)
+            residuals_slice = abs(images_after_slice - images_before_slice)
+
+            # display 10 random images before and after denoising and also the residuals
+            random_indices = np.random.choice(
+                images_before_slice.shape[0], size=min(10, images_before_slice.shape[0]), replace=False
+            )
+            plt.figure(figsize=(20, 5))
+            for i, idx in enumerate(random_indices):
+                plt.subplot(3, 10, i + 1)
+                plt.imshow(images_before_slice[idx, :, :], cmap="gray")
+                plt.axis("off")
+                plt.subplot(3, 10, i + 1 + 10)
+                plt.imshow(images_after_slice[idx, :, :], cmap="gray")
+                plt.axis("off")
+                plt.subplot(3, 10, i + 1 + 20)
+                plt.imshow(residuals_slice[idx, :, :], cmap="gray")
+                plt.axis("off")
+            plt.suptitle("Random images before and after denoising")
+            plt.tight_layout()
+            plt.savefig(
+                os.path.join(
+                    settings["debug_folder"],
+                    "image_denoising_examples_slice_" + str(slice_idx).zfill(2) + ".png",
+                ),
+                dpi=300,
+                bbox_inches="tight",
+                pad_inches=0,
+                transparent=False,
+            )
+            plt.close()
+
+        # plot estimated sigmas for each slice
+        if settings["image_denoising"] == "mppca":
+            max_sigma = np.max(collected_sigmas)
+            for idx, slice_idx in enumerate(slices):
+                # plot estimated sigmas
+                plt.figure(figsize=(5, 5))
+                img = plt.imshow(collected_sigmas[idx], cmap="YlOrRd_r", vmin=0, vmax=max_sigma)
+                cax = plt.gca().inset_axes([1.02, 0.05, 0.05, 0.90])
+                plt.colorbar(img, cax=cax)
+                plt.axis("off")
+                # if segmentation[slice_idx]["epicardium"].size != 0:
+                #     plt.scatter(
+                #         segmentation[slice_idx]["epicardium_true_border"][:, 0],
+                #         segmentation[slice_idx]["epicardium_true_border"][:, 1],
+                #         marker=".",
+                #         s=4,
+                #         color="k",
+                #         alpha=1,
+                #     )
+                # if segmentation[slice_idx]["endocardium"].size != 0:
+                #     plt.scatter(
+                #         segmentation[slice_idx]["endocardium_true_border"][:, 0],
+                #         segmentation[slice_idx]["endocardium_true_border"][:, 1],
+                #         marker=".",
+                #         s=4,
+                #         color="k",
+                #         alpha=1,
+                #     )
+                # if segmentation[slice_idx]["anterior_ip"].size != 0:
+                #     plt.plot(
+                #         segmentation[slice_idx]["anterior_ip"][0],
+                #         segmentation[slice_idx]["anterior_ip"][1],
+                #         "2",
+                #         color="k",
+                #         markersize=10,
+                #         alpha=1,
+                #     )
+                # if segmentation[slice_idx]["inferior_ip"].size != 0:
+                #     plt.plot(
+                #         segmentation[slice_idx]["inferior_ip"][0],
+                #         segmentation[slice_idx]["inferior_ip"][1],
+                #         "1",
+                #         color="k",
+                #         markersize=10,
+                #         alpha=1,
+                #     )
+                plt.savefig(
+                    os.path.join(
+                        settings["debug_folder"],
+                        "mppca_sigma_map_slice_" + str(slice_idx).zfill(2) + ".png",
+                    ),
+                    dpi=100,
+                    bbox_inches="tight",
+                    pad_inches=0.2,
+                    transparent=False,
+                )
+                plt.close()
 
     return data
+
+
+def add_k_space_padding(image, final_shape):
+
+    # make sure the final_shape is divisible by 4
+    final_shape_4 = [s if s % 4 == 0 else s + (4 - s % 4) for s in final_shape]
+
+    # go back to k-space
+    ks = np.fft.fftshift(np.fft.fft2(image))
+
+    # double the k-space by zero-padding
+    ks = np.pad(
+        ks,
+        (
+            (final_shape_4[0] // 4, final_shape_4[0] // 4),
+            (final_shape_4[1] // 4, final_shape_4[1] // 4),
+        ),
+        mode="constant",
+    )
+
+    # go back to image space
+    img = np.real(np.fft.ifft2(np.fft.ifftshift(ks)))
+
+    # crop pixels at the end in case the image is larger than the original shape
+    if img.shape[0] > final_shape[0] or img.shape[1] > final_shape[1]:
+        img = img[: final_shape[0], : final_shape[1]]
+    return img
+
+
+def remove_k_space_padding(image):
+    original_shape_ = [image.shape[0], image.shape[1]]
+    # make sure the original_shape_ is divisible by 4
+    original_shape_4_ = [s if s % 4 == 0 else s + (4 - s % 4) for s in original_shape_]
+    new_shape_ = (round(original_shape_4_[0] * 0.5), round(original_shape_4_[1] * 0.5))
+
+    # add padding if necessary to reach old_shape_even
+    pad_rows = original_shape_4_[0] - image.shape[0]
+    pad_cols = original_shape_4_[1] - image.shape[1]
+    if pad_rows > 0 or pad_cols > 0:
+        image = np.pad(image, ((0, pad_rows), (0, pad_cols)), mode="reflect")
+
+        # go to k-space
+    ks = np.fft.fftshift(np.fft.fft2(image))
+
+    # shrink ks to the new_shape by cropping the edges
+    start_row = round(ks.shape[0] / 2 - new_shape_[0] / 2)
+    end_row = start_row + new_shape_[0]
+    start_col = round(ks.shape[1] / 2 - new_shape_[1] / 2)
+    end_col = start_col + new_shape_[1]
+    ks2 = ks[start_row:end_row, start_col:end_col]
+
+    # Ensure ks2 is exactly new_shape_ (handle edge cases)
+    if ks2.shape != new_shape_:
+        ks2 = ks2[: new_shape_[0], : new_shape_[1]]
+
+    # go back to image space
+    img = np.real(np.fft.ifft2(np.fft.ifftshift(ks2)))
+
+    return img

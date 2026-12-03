@@ -13,7 +13,6 @@ import nibabel as nib
 import numpy as np
 import pandas as pd
 import py7zr
-import scipy.ndimage
 from dotenv import dotenv_values
 from numpy.typing import NDArray
 
@@ -27,7 +26,6 @@ from indi.extensions.read_data.dicom_to_h5_csv import (
     check_global_info,
     check_rows_and_columns,
     get_data_from_dicoms,
-    interpolate_dicom_pixel_values,
     scale_dicom_pixel_values,
     tweak_directions_and_b_values,
 )
@@ -124,7 +122,7 @@ def data_summary_plots_and_logs(data: pd.DataFrame, settings: dict, info: dict, 
     configs_table_first_slice = configs_table_first_slice.drop(columns=["slice_integer"])
 
     # loop through all slices and check if directions and b-values are the same
-    for slice_idx in unique_slices:
+    for idx, slice_idx in enumerate(unique_slices):
         c_table = configs_table.loc[configs_table["slice_integer"] == slice_idx]
         # check if b-values and directions are the same, if not print summary for this slice
         if not np.array_equal(
@@ -134,11 +132,11 @@ def data_summary_plots_and_logs(data: pd.DataFrame, settings: dict, info: dict, 
             np.sort(configs_table_first_slice["diffusion_direction_original"].values),
         ):
             logger.debug("Different diffusion protocol for slice " + str(slice_idx))
-            _ = get_diffusion_summary_for_slice(logger, unique_slices, configs_table, slice_idx)
+            _ = get_diffusion_summary_for_slice(logger, unique_slices, configs_table, slice_idx, idx)
 
 
 def get_diffusion_summary_for_slice(
-    logger: logging.Logger, slices: np.ndarray, configs_table: pd.DataFrame, slice_idx: int = 0
+    logger: logging.Logger, slices: np.ndarray, configs_table: pd.DataFrame, slice_idx: int = 0, idx: int = 0
 ) -> pd.DataFrame:
     """Log the diffusion protocol for a given slice and return its sub-table.
 
@@ -156,12 +154,12 @@ def get_diffusion_summary_for_slice(
         configs_table_this_slice (pd.DataFrame): Sub-table containing only the rows for the requested
             slice.
     """
-    configs_table_this_slice = configs_table.loc[configs_table["slice_integer"] == slices[slice_idx]]
+    configs_table_this_slice = configs_table.loc[configs_table["slice_integer"] == slices[idx]]
     # different b-values
     b_values = configs_table_this_slice["b_value_original"].unique()
 
     if len(b_values) < 10:
-        logger.debug("Diffusion protocol for slice: " + str(slice_idx))
+        logger.debug("Diffusion protocol for slice: " + str(slices[idx]))
         for bval in b_values:
             logger.debug(f"b-value = {bval}")
             c_table = configs_table_this_slice.loc[configs_table_this_slice["b_value_original"] == bval]
@@ -234,20 +232,12 @@ def get_nii_pixel_array(nii_px_array: NDArray, c_slice_idx: int, c_frame_idx: in
             ``(rows, cols, n_slices, n_frames)``.
         c_slice_idx (int): Slice index to extract.
         c_frame_idx (int): Frame (volume) index to extract.
-        settings (dict): Configuration dict; ``"img_interp_factor"`` triggers
-            cubic-spline upsampling when greater than ``1``.
 
     Returns:
         img (NDArray): 2-D image array, rotated 90° and optionally interpolated.
     """
 
     img = np.rot90(nii_px_array[:, :, c_slice_idx, c_frame_idx], k=1, axes=(0, 1))
-
-    if "img_interp_factor" in settings and settings["img_interp_factor"] > 1:
-        factor = settings["img_interp_factor"]
-        img = scipy.ndimage.zoom(img, factor, order=3)
-        # zero any negative pixels after interpolation
-        img[img < 0] = 0
 
     return img
 
@@ -305,7 +295,7 @@ def read_and_process_niis(
         list_nii (list): Relative paths of ``.nii`` files inside
             ``settings["dicom_folder"]``.
         settings (dict): Runtime configuration; relevant keys include
-            ``"dicom_folder"`` and ``"img_interp_factor"``.
+            ``"dicom_folder"``.
         info (dict): Metadata dict to populate with global header info.
         logger (logging.Logger): Logger for debug and informational messages.
 
@@ -457,22 +447,6 @@ def read_and_process_niis(
                         json_header,
                     )
                 )
-
-    if "img_interp_factor" in settings and settings["img_interp_factor"] > 1:
-        factor = settings["img_interp_factor"]
-        header_info["pixel_spacing"] = [
-            header_info["pixel_spacing"][0] / settings["img_interp_factor"],
-            header_info["pixel_spacing"][1] / settings["img_interp_factor"],
-        ]
-
-        # update rows and columns in info dict
-        old_rows_column = [info["Rows"], info["Columns"]]
-        info["Rows"] *= factor
-        info["Columns"] *= factor
-
-        logger.debug(
-            f"Image matrix interpolated from {old_rows_column[0]} x {old_rows_column[1]} to {info["Rows"]} x {info["Columns"]}."
-        )
 
     df = pd.DataFrame(
         df,
@@ -1368,6 +1342,7 @@ def read_and_process_pandas(logger: logging, settings: dict) -> tuple[pd.DataFra
         data_phase = pd.read_pickle(save_path)
     else:
         data_phase = pd.DataFrame()
+
     # =========================================================
     # read the pixel arrays from the h5 file and add them to the dataframe
     # =========================================================
@@ -1378,6 +1353,7 @@ def read_and_process_pandas(logger: logging, settings: dict) -> tuple[pd.DataFra
         len(pixel_values) == data.shape[0]
     ), "Number of pixel slices does not match the number of entries in the dataframe."
     data["image"] = pd.Series([x for x in pixel_values])
+
     if settings["complex_data"]:
         save_path = os.path.join(settings["dicom_folder_phase"], "images.h5")
         with h5py.File(save_path, "r") as hf:
@@ -1432,8 +1408,7 @@ def read_and_process_dicoms(
             ``settings["dicom_folder_phase"]`` (may be empty).
         logger (logging.Logger): Logger for progress and error messages.
         settings (dict): Runtime configuration including ``"complex_data"``,
-            ``"dicom_folder"``, ``"workflow_mode"``, and
-            ``"img_interp_factor"`` keys.
+            ``"dicom_folder"``, ``"workflow_mode"``
 
     Returns:
         data (pd.DataFrame): The magnitude DataFrame with images in the ``image`` column.
@@ -1455,11 +1430,6 @@ def read_and_process_dicoms(
     data = scale_dicom_pixel_values(data)
     # check rows and columns
     info = check_rows_and_columns(data, info, logger)
-    # interpolate images if img_interp_factor > 1
-    if "img_interp_factor" in settings and settings["img_interp_factor"] > 1:
-        data, info = interpolate_dicom_pixel_values(
-            data, info, logger, image_type="mag", factor=settings["img_interp_factor"]
-        )
 
     # replace the nan directions with (0.0, 0.0, 0.0)
     data = tweak_directions_and_b_values(data)
@@ -1475,11 +1445,7 @@ def read_and_process_dicoms(
         data_phase = scale_dicom_pixel_values(data_phase)
         # check rows and columns
         info_phase = check_rows_and_columns(data_phase, info_phase, logger)
-        # interpolate images if img_interp_factor > 1
-        if "img_interp_factor" in settings and settings["img_interp_factor"] > 1:
-            data_phase, info_phase = interpolate_dicom_pixel_values(
-                data_phase, info_phase, logger, image_type="phase", factor=settings["img_interp_factor"]
-            )
+
         data_phase = tweak_directions_and_b_values(data_phase)
 
         # check if the magnitude and phase tables match
