@@ -140,31 +140,36 @@ def ha_result(
 
 
 def test_returns_entry_per_slice(ha_result: HaResult, ha_phantom: HaPhantom):
+    """Each per-slice dict output has one entry per processed slice."""
     expected_slices = set(ha_phantom.slices)
     assert set(ha_result.ha_profiles) == expected_slices
     assert set(ha_result.wall_thickness) == expected_slices
     assert set(ha_result.summary) == expected_slices
-    assert ha_result.bullseye_maps.shape == ha_phantom.mask_3c.shape
-    assert ha_result.distance_endo_maps.shape == ha_phantom.mask_3c.shape
-    assert ha_result.distance_epi_maps.shape == ha_phantom.mask_3c.shape
-    assert ha_result.distance_transmural_maps.shape == ha_phantom.mask_3c.shape
+
+
+@pytest.mark.parametrize("map_name", ["bullseye_maps", *DISTANCE_MAPS])
+def test_maps_match_mask_shape(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str):
+    """Each map output has the same shape as the mask."""
+    assert getattr(ha_result, map_name).shape == ha_phantom.mask_3c.shape
 
 
 @pytest.mark.parametrize("slice_index", SLICES)
 def test_line_profile_matrix_shape(ha_result: HaResult, fake_contours: np.ndarray, slice_index: int):
+    """There is one line profile per epicardial point, each resampled to a fixed length."""
     lp_matrix = ha_result.ha_profiles[slice_index]["lp_matrix"]
-    # One row per epicardial point, each profile resampled to a fixed number of points
     assert lp_matrix.shape == (fake_contours.shape[0], N_LINE_PROFILE_POINTS)
 
 
 @pytest.mark.parametrize("slice_index", SLICES)
 def test_wall_thickness_one_value_per_epi_point(ha_result: HaResult, fake_contours: np.ndarray, slice_index: int):
+    """There is one wall-thickness value per epicardial point."""
     assert len(ha_result.wall_thickness[slice_index]["wt"]) == fake_contours.shape[0]
 
 
 @pytest.mark.parametrize("slice_index", SLICES)
 @pytest.mark.parametrize("map_name", DISTANCE_MAPS)
 def test_distance_maps_nan_outside_mask(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str, slice_index: int):
+    """Distance maps are NaN everywhere outside the myocardium."""
     outside_mask = ha_phantom.mask_3c[slice_index] == 0
     assert np.all(np.isnan(getattr(ha_result, map_name)[slice_index][outside_mask]))
 
@@ -172,13 +177,14 @@ def test_distance_maps_nan_outside_mask(ha_result: HaResult, ha_phantom: HaPhant
 @pytest.mark.parametrize("slice_index", SLICES)
 @pytest.mark.parametrize("map_name", DISTANCE_MAPS)
 def test_distance_maps_finite_inside_mask(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str, slice_index: int):
+    """Distance maps contain at least some finite values inside the myocardium."""
     inside_mask = ha_phantom.mask_3c[slice_index] != 0
-    # Inside the mask should contain at least some finite values
     assert np.isfinite(getattr(ha_result, map_name)[slice_index][inside_mask]).any()
 
 
 @pytest.mark.parametrize("slice_index", SLICES)
 def test_summary_contains_statistics(ha_result: HaResult, slice_index: int):
+    """The transmural summary has the profile statistics and the linear-fit results."""
     summary = ha_result.summary[slice_index]
     for key in ("median", "q25", "q75", "iqr", "r_sq", "slope", "y_pred"):
         assert key in summary
@@ -197,5 +203,6 @@ def test_summary_contains_statistics(ha_result: HaResult, slice_index: int):
     ],
 )
 def test_fix_angle_wrap(angles: list[float], expected: list[float]):
+    """Values after a jump larger than ``angle_jump`` are set to NaN."""
     corrected_angles = ha_line_profiles.fix_angle_wrap(np.array(angles, float), angle_jump=45)
     np.testing.assert_array_equal(corrected_angles, expected)

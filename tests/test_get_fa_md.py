@@ -42,9 +42,9 @@ def fa_md_result(mask_3c: np.ndarray, tensor_true: np.ndarray, logger: Logger) -
     }
 
 
-@pytest.mark.parametrize("metric", ["MD", "FA", "mode", "Frobenius norm", "magnitude anisotropy"])
+@pytest.mark.parametrize("metric", list(EXPECTED))
 def test_get_fa_md(metric: str, fa_md_result: dict, mask_3c: np.ndarray):
-    """Verify FA and MD calculations against phantom ground truth."""
+    """The metric is uniform across the LV myocardium and matches the analytic value."""
     values = fa_md_result[metric][mask_3c == 1]
     assert np.allclose(np.mean(values), EXPECTED[metric]), f"Unexpected {metric} mean"
     assert np.allclose(np.std(values), 0.0), f"Unexpected {metric} standard deviation"
