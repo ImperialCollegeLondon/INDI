@@ -17,19 +17,6 @@ def basic_settings(tmp_path: Path) -> dict:
     return {"dicom_folder": str(dicom_folder), "complex_data": False}
 
 
-@pytest.fixture
-def magnitude_data_setup(tmp_path: Path) -> dict:
-    """Create the common magnitude folder and settings for complex-data tests."""
-    dicom_folder = tmp_path / "diffusion_images"
-    mag_folder = dicom_folder / "mag"
-    mag_folder.mkdir(parents=True)
-    return {
-        "settings": {"dicom_folder": str(dicom_folder), "complex_data": False},
-        "mag_folder": mag_folder,
-        "dicom_folder": dicom_folder,
-    }
-
-
 def create_test_data_gz(
     folder: Path | str,
     info: dict | None = None,
@@ -78,27 +65,72 @@ def create_test_images_h5(folder: Path | str, n: int = 3, shape: tuple[int, int]
     return images
 
 
-def test_read_and_process_pandas_basic(logger: Logger, basic_settings: dict):
-    """Validate successful load of magnitude-only datasets."""
-    # Setup
-    dicom_folder = basic_settings["dicom_folder"]
+def write_database(folder: Path | str, n: int = 3, **kwargs) -> pd.DataFrame:
+    """Write a matching ``data.gz`` and ``images.h5`` pair into a folder.
 
-    # Create mag data
-    create_test_data_gz(dicom_folder)
-    create_test_images_h5(dicom_folder)
+    Args:
+        folder (Path | str): Destination directory.
+        n (int): Number of rows and images to create.
+        **kwargs: Passed through to ``create_test_data_gz``.
 
-    # Run
-    data, data_phase, info = read_and_process_pandas(logger, basic_settings)
+    Returns:
+        pd.DataFrame: Generated dataframe.
+    """
+    df = create_test_data_gz(folder, n=n, **kwargs)
+    create_test_images_h5(folder, n=len(df))
+    return df
 
-    # Assert
+
+@pytest.fixture
+def basic_database(basic_settings: dict) -> dict:
+    """Write a magnitude-only database and return the settings pointing at it."""
+    write_database(basic_settings["dicom_folder"])
+    return basic_settings
+
+
+@pytest.fixture
+def magnitude_data_setup(basic_settings: dict) -> dict:
+    """Create a ``mag`` subfolder containing a database, without a phase folder."""
+    dicom_folder = Path(basic_settings["dicom_folder"])
+    mag_folder = dicom_folder / "mag"
+    mag_folder.mkdir()
+    write_database(mag_folder)
+    return {"settings": basic_settings, "mag_folder": mag_folder, "dicom_folder": dicom_folder}
+
+
+@pytest.fixture
+def complex_data_setup(magnitude_data_setup: dict) -> dict:
+    """Extend the magnitude setup with a ``phase`` subfolder containing a database."""
+    phase_folder = magnitude_data_setup["dicom_folder"] / "phase"
+    phase_folder.mkdir()
+    write_database(phase_folder)
+    return {**magnitude_data_setup, "phase_folder": phase_folder}
+
+
+def test_read_and_process_pandas_data_shape(logger: Logger, basic_database: dict):
+    """Magnitude-only load returns image-bearing data, an empty phase frame and an info dict."""
+    data, data_phase, info = read_and_process_pandas(logger, basic_database)
+
     assert isinstance(data, pd.DataFrame)
     assert data_phase.empty
     assert isinstance(info, dict)
     assert "image" in data.columns
     assert len(data) == 3
     assert all(isinstance(image, np.ndarray) for image in data["image"])
+
+
+def test_read_and_process_pandas_metadata_passthrough(logger: Logger, basic_database: dict):
+    """Metadata stored in the dataframe attrs is returned unchanged."""
+    _, _, info = read_and_process_pandas(logger, basic_database)
+
     assert info["Rows"] == 2
     assert info["Columns"] == 2
+
+
+def test_read_and_process_pandas_infers_manufacturer(logger: Logger, basic_database: dict):
+    """Manufacturer is inferred from the data when absent from the metadata."""
+    _, _, info = read_and_process_pandas(logger, basic_database)
+
     assert info["manufacturer"] == "siemens"
 
 
@@ -111,35 +143,25 @@ def test_read_and_process_pandas_missing_data_gz(logger: Logger, basic_settings:
 
 def test_read_and_process_pandas_missing_images_h5(logger: Logger, basic_settings: dict):
     """Ensure missing images.h5 triggers an OSError."""
-    dicom_folder = basic_settings["dicom_folder"]
-    create_test_data_gz(dicom_folder)
+    create_test_data_gz(basic_settings["dicom_folder"])
     # No images.h5
     with pytest.raises(OSError):
         read_and_process_pandas(logger, basic_settings)
 
 
-def test_read_and_process_pandas_complex_data(
-    logger: Logger,
-    magnitude_data_setup: dict,
-):
-    """Handle complex data paths and infer manufacturer."""
-    settings = magnitude_data_setup["settings"]
-    mag_folder = magnitude_data_setup["mag_folder"]
-    phase_folder = magnitude_data_setup["dicom_folder"] / "phase"
-    phase_folder.mkdir()
+def test_read_and_process_pandas_complex_data_sets_flag(logger: Logger, complex_data_setup: dict):
+    """Finding mag and phase folders switches ``complex_data`` on in the settings."""
+    settings = complex_data_setup["settings"]
 
-    # Create mag data
-    create_test_data_gz(mag_folder)
-    create_test_images_h5(mag_folder)
-    # Create phase data
-    create_test_data_gz(phase_folder)
-    create_test_images_h5(phase_folder)
+    read_and_process_pandas(logger, settings)
 
-    # Run
-    data, phase_data, info = read_and_process_pandas(logger, settings)
-
-    # Assert
     assert settings["complex_data"] is True
+
+
+def test_read_and_process_pandas_complex_data_returns_data(logger: Logger, complex_data_setup: dict):
+    """Complex load returns magnitude and phase dataframes with images and the inferred manufacturer."""
+    data, phase_data, info = read_and_process_pandas(logger, complex_data_setup["settings"])
+
     assert isinstance(data, pd.DataFrame)
     assert isinstance(phase_data, pd.DataFrame)
     assert "image" in data.columns
@@ -147,18 +169,10 @@ def test_read_and_process_pandas_complex_data(
     assert info["manufacturer"] == "siemens"
 
 
-def test_read_and_process_pandas_missing_phase_folder(
-    logger: Logger,
-    magnitude_data_setup: dict,
-):
+def test_read_and_process_pandas_missing_phase_folder(logger: Logger, magnitude_data_setup: dict):
     """Raise when complex data is requested without a phase folder."""
-    settings = magnitude_data_setup["settings"]
-    mag_folder = magnitude_data_setup["mag_folder"]
-    create_test_data_gz(mag_folder)
-    create_test_images_h5(mag_folder)
-    # No phase folder
     with pytest.raises(FileNotFoundError):
-        read_and_process_pandas(logger, settings)
+        read_and_process_pandas(logger, magnitude_data_setup["settings"])
 
 
 @pytest.mark.parametrize(
@@ -179,8 +193,6 @@ def test_read_and_process_pandas_manufacturer_errors(
     match: str,
 ):
     """Error when a supported manufacturer cannot be inferred from the dataframe."""
-    dicom_folder = basic_settings["dicom_folder"]
-    df = create_test_data_gz(dicom_folder, info={}, columns=columns)
-    create_test_images_h5(dicom_folder, n=len(df))
+    write_database(basic_settings["dicom_folder"], columns=columns)
     with pytest.raises(ValueError, match=match):
         read_and_process_pandas(logger, basic_settings)
