@@ -1,0 +1,24 @@
+tests/test_read_and_pre_process_data.py
+  s_7e9156387f24d3::t_545c230750fda5 68-89,91-98,101-113,120-125,128-133,146,152-154,156,159-164,172,175,196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d9792af3ba8c9993f85bf75ff729c1f739a3291",
+  "prompts": {},
+  "humans": {
+    "h_e76403a1cd4bf1": {
+      "author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  },
+  "sessions": {
+    "s_7e9156387f24d3": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "e236065b-4bef-493c-a43b-87a2f50cc850",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
