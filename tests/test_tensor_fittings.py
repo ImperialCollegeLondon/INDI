@@ -1,10 +1,45 @@
 from logging import Logger
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from indi.extensions.tensor_fittings import dipy_tensor_fit
+
+# The phantom data is single slice, so the only valid slice index is 0
+SLICE_IDX = 0
+
+
+class TensorFitInputs(NamedTuple):
+    """Phantom data prepared in the form dipy_tensor_fit expects."""
+
+    data: pd.DataFrame
+    slices: list[int]
+    info: dict
+    average_images: dict[int, np.ndarray]
+
+
+@pytest.fixture
+def tensor_fit_inputs(tensor_fit_table: pd.DataFrame) -> TensorFitInputs:
+    """Noiseless phantom table with the columns, info and average images the fit needs.
+
+    Function-scoped because dipy_tensor_fit writes fitting statistics into ``info``.
+    """
+    # Rename and add the columns expected by the function
+    data = tensor_fit_table.rename(columns={"direction": "diffusion_direction"})
+    data["slice_position"] = "0.0"
+    data["slice_integer"] = SLICE_IDX
+    data["to_be_removed"] = False
+    data["bmatrix"] = None
+
+    slices = [SLICE_IDX]
+    return TensorFitInputs(
+        data=data,
+        slices=slices,
+        info={"img_size": data["image"][0].shape, "n_slices": len(slices)},
+        average_images={SLICE_IDX: data["image"].mean(axis=0)},
+    )
 
 
 @pytest.mark.parametrize("debug", [True, False])
@@ -15,61 +50,26 @@ def test_dipy_tensor_fit(
     logger: Logger,
     mask_3c: np.ndarray,
     tensor_true: np.ndarray,
-    tensor_fit_table: pd.DataFrame,
+    tensor_fit_inputs: TensorFitInputs,
     results_settings: dict,
 ):
-    """Run tensor fitting pipeline and compare with ground-truth tensors.
-
-    Args:
-        debug (bool): Whether to enable debug outputs in settings.
-        method (str): Tensor fitting method under test.
-        logger (Logger): Logger for diagnostics.
-        mask_3c (np.ndarray): Segmentation mask used to select myocardium voxels.
-        tensor_true (np.ndarray): Ground-truth tensor values for comparison.
-        tensor_fit_table (pd.DataFrame): Diffusion measurements used for fitting.
-        results_settings (dict): Output and fitting settings for the pipeline.
-    """
-    # For this test there is no noise, so SNR is infinite
-    # Rename some columns to match what is expected in the function
-    table = tensor_fit_table.rename(columns={"direction": "diffusion_direction"})
-    table["slice_position"] = "0.0"
-    table["slice_integer"] = 0
-    table["to_be_removed"] = False
-    table["bmatrix"] = None
-
-    slices = [0]
-    average_images = {0: table["image"].mean(axis=0)}
-
-    # Load default settings
-    settings = results_settings
-    # Override settings with test options
-    settings["debug"] = debug
-    settings["tensor_fit_method"] = method
-
-    info = {
-        "img_size": table["image"][0].shape,
-        "n_slices": len(slices),
-    }
-
-    # Calculate tensors with DiPy functions
+    """Fit tensors to noiseless phantom data and compare with the ground truth."""
     tensor, _, _, residuals_map, _, _, _ = dipy_tensor_fit(
-        slices=slices,
-        data=table,
-        info=info,
-        settings=settings,
+        slices=tensor_fit_inputs.slices,
+        data=tensor_fit_inputs.data,
+        info=tensor_fit_inputs.info,
+        settings=results_settings | {"debug": debug},
         mask_3c=mask_3c,
-        average_images=average_images,
+        average_images=tensor_fit_inputs.average_images,
         logger=logger,
-        method=settings["tensor_fit_method"],
+        method=method,
         quick_mode=False,
     )
 
-    # Assert that the tensors are the same
+    # Compare tensors, ignoring voxels that are NaN in either
     mask = ~(np.isnan(tensor) | np.isnan(tensor_true))
     assert np.allclose(tensor[mask], tensor_true[mask], atol=1e-2)
 
-    # Check if residuals are close to zero
-    # Create a mask to ignore nan values
-    mask = ~(np.isnan(residuals_map[0]))
-    # Because there is no noise, I expect the residuals to be very small
-    assert np.isclose(np.median(residuals_map[0][mask]), 0, atol=1e-1)
+    # Because there is no noise, the residuals should be very small
+    residuals = residuals_map[SLICE_IDX]
+    assert np.isclose(np.median(residuals[~np.isnan(residuals)]), 0, atol=1e-1)
