@@ -1,0 +1,24 @@
+tests/test_get_fa_md.py
+  s_832065775b9af1::t_98d88568e9bfa8 4,10-11,18-41,43-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f0c65f01ab9da69a35de4c9154c4cdcc036dfcd",
+  "prompts": {},
+  "humans": {
+    "h_e76403a1cd4bf1": {
+      "author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  },
+  "sessions": {
+    "s_832065775b9af1": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "660ad7c9-6e85-4478-a0b9-6ea2f6864433",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
