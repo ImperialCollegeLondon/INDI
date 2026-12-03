@@ -161,31 +161,26 @@ def test_read_and_process_pandas_missing_phase_folder(
         read_and_process_pandas(logger, settings)
 
 
-def test_read_and_process_pandas_missing_manufacturer_column(
+@pytest.mark.parametrize(
+    ("columns", "match"),
+    [
+        # Error when a manufacturer column is absent in saved dataframe
+        pytest.param({"some_col": [1, 2, 3]}, "The 'Manufacturer' column is missing"),
+        # Error when dataframe contains no rows
+        pytest.param({"Manufacturer": []}, "The data DataFrame is empty"),
+        # Reject unsupported manufacturer strings
+        pytest.param({"Manufacturer": ["unknown"]}, "Manufacturer not supported"),
+    ],
+)
+def test_read_and_process_pandas_manufacturer_errors(
     logger: Logger,
     basic_settings: dict,
+    columns: dict,
+    match: str,
 ):
-    """Error when manufacturer column is absent in saved dataframe."""
+    """Error when a supported manufacturer cannot be inferred from the dataframe."""
     dicom_folder = basic_settings["dicom_folder"]
-    create_test_data_gz(dicom_folder, info={}, columns={"some_col": [1, 2, 3]})
-    create_test_images_h5(dicom_folder)
-    with pytest.raises(ValueError, match="The 'Manufacturer' column is missing"):
-        read_and_process_pandas(logger, basic_settings)
-
-
-def test_read_and_process_pandas_empty_dataframe(logger: Logger, basic_settings: dict):
-    """Error when dataframe contains no rows."""
-    dicom_folder = basic_settings["dicom_folder"]
-    create_test_data_gz(dicom_folder, info={}, columns={"Manufacturer": []})
-    create_test_images_h5(dicom_folder, n=0)
-    with pytest.raises(ValueError, match="The data DataFrame is empty"):
-        read_and_process_pandas(logger, basic_settings)
-
-
-def test_read_and_process_pandas_unsupported_manufacturer(logger: Logger, basic_settings: dict):
-    """Reject unsupported manufacturer strings."""
-    dicom_folder = basic_settings["dicom_folder"]
-    create_test_data_gz(dicom_folder, info={}, columns={"Manufacturer": ["unknown"]})
-    create_test_images_h5(dicom_folder, n=1)
-    with pytest.raises(ValueError, match="Manufacturer not supported"):
+    df = create_test_data_gz(dicom_folder, info={}, columns=columns)
+    create_test_images_h5(dicom_folder, n=len(df))
+    with pytest.raises(ValueError, match=match):
         read_and_process_pandas(logger, basic_settings)
