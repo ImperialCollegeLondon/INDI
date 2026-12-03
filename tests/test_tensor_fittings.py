@@ -1,4 +1,5 @@
 from logging import Logger
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -18,6 +19,14 @@ class TensorFitInputs(NamedTuple):
     slices: list[int]
     info: dict
     average_images: dict[int, np.ndarray]
+
+
+@pytest.fixture(scope="module")
+def tensor_fit_table(data_dir: Path) -> pd.DataFrame:
+    """Load the noiseless DTI_numerical_phantom_3D table used by tensor-fitting tests."""
+    # Here I am loading data from DTI_numerical_phantom_3D repo
+    # Load table with pixel values, b_values and directions
+    return pd.read_pickle(data_dir / "cdti_table.zip")
 
 
 @pytest.fixture

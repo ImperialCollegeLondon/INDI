@@ -14,10 +14,6 @@ from indi.extensions.extensions import (
 # The phantom data is single slice, so the only valid slice index is 0
 SLICE_IDX = 0
 
-# Labels in mask_3c (0 is background)
-LV_MYOCARDIUM_LABEL = 1
-RV_LABEL = 2
-
 SIMULATED_GAIN = 1000
 SNR_TRUE = 20
 LV_MYOCARDIAL_NOISE_TRUE = SIMULATED_GAIN / SNR_TRUE
@@ -59,23 +55,15 @@ def test_get_snr_maps_snr(snr_result: SnrResult):
     assert np.allclose(snr_result.snr_b0_lv[SLICE_IDX]["median"], SNR_TRUE, atol=0.5 * SNR_TRUE)
 
 
-def test_get_snr_maps_noise(snr_result: SnrResult, mask_3c: np.ndarray):
+def test_get_snr_maps_noise(snr_result: SnrResult, lv_myocardium: np.ndarray):
     """Check the LV myocardium noise matches the simulated value."""
     noise_mat = snr_result.noise[SLICE_IDX][B0_NOISE_KEY]
-    noise_lv_calculated = np.mean(noise_mat[mask_3c[SLICE_IDX] == LV_MYOCARDIUM_LABEL])
+    noise_lv_calculated = np.mean(noise_mat[lv_myocardium[SLICE_IDX]])
     assert np.allclose(
         noise_lv_calculated,
         LV_MYOCARDIAL_NOISE_TRUE,
         atol=LV_MYOCARDIAL_NOISE_TRUE * 0.5,
     )
-
-
-@pytest.fixture
-def mask_xyz(mask_3c: np.ndarray) -> np.ndarray:
-    """Myocardium mask repeated for XYZ vector components."""
-    mask = np.repeat(mask_3c[..., np.newaxis], 3, axis=3)
-    mask[mask == RV_LABEL] = 0
-    return mask
 
 
 @pytest.fixture
@@ -100,13 +88,15 @@ def cardiac_coordinates_calculated(mask_3c: np.ndarray) -> dict[str, np.ndarray]
     ],
 )
 def test_get_cylindrical_coordinates_short_axis(
-    mask_xyz: np.ndarray,
+    lv_myocardium: np.ndarray,
     cardiac_coordinates_true: dict[str, np.ndarray],
     cardiac_coordinates_calculated: dict[str, np.ndarray],
     calculated_key: str,
     true_key: str,
 ):
-    """Confirm cardiac coordinate vectors match phantom references."""
-    expected = mask_xyz * cardiac_coordinates_true[true_key]
-    actual = mask_xyz * cardiac_coordinates_calculated[calculated_key]
+    """Confirm cardiac coordinate vectors match phantom references in the LV myocardium."""
+    # Add an axis so the mask broadcasts over the XYZ vector components
+    lv_mask = lv_myocardium[..., np.newaxis]
+    expected = lv_mask * cardiac_coordinates_true[true_key]
+    actual = lv_mask * cardiac_coordinates_calculated[calculated_key]
     assert np.allclose(expected, actual)

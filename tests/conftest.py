@@ -3,7 +3,6 @@ from logging import Logger
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -40,18 +39,18 @@ def tensor_true(data_dir: Path) -> np.ndarray:
 
 
 @pytest.fixture(scope="session")
-def tensor_fit_table(data_dir: Path) -> pd.DataFrame:
-    """Load the noiseless DTI_numerical_phantom_3D table used by tensor-fitting tests."""
-    # Here I am loading data from DTI_numerical_phantom_3D repo
-    # Load table with pixel values, b_values and directions
-    return pd.read_pickle(data_dir / "cdti_table.zip")
-
-
-@pytest.fixture(scope="session")
 def mask_3c(data_dir: Path) -> np.ndarray:
     """Load the shared three-class phantom mask (read-only)."""
     # 0 background, 1 left ventricle, 2 right ventricle
     return _load_read_only(data_dir / "mask_3c.npz", "mask_3c")
+
+
+@pytest.fixture(scope="session")
+def lv_myocardium(mask_3c: np.ndarray) -> np.ndarray:
+    """Boolean mask of the LV myocardium (label 1 in ``mask_3c``), read-only."""
+    lv = mask_3c == 1
+    lv.flags.writeable = False
+    return lv
 
 
 @pytest.fixture
