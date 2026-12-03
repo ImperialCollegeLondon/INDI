@@ -2,6 +2,7 @@ import logging
 from logging import Logger
 
 import numpy as np
+import pytest
 from pytest import MonkeyPatch
 
 from indi.extensions import ha_line_profiles
@@ -153,20 +154,15 @@ def test_get_ha_line_profiles(
         assert np.isscalar(summary["r_sq"])
 
 
-def test_fix_angle_wrap_no_jump():
-    """Ensure angle series without jumps remains unchanged."""
-    angles = np.array([0.0, 10.0, 20.0, 25.0, 30.0])
-    corrected_angles = ha_line_profiles.fix_angle_wrap(angles, angle_jump=45)
-    # No change expected
-    assert np.allclose(corrected_angles, angles, equal_nan=True)
-
-
-def test_fix_angle_wrap_with_jump():
-    """Ensure large angle jump zeros out subsequent values."""
-    angles = np.array([0.0, 10.0, 20.0, 120.0, 130.0])
-    corrected_angles = ha_line_profiles.fix_angle_wrap(angles, angle_jump=45)
-    assert corrected_angles.shape == angles.shape
-    # After the detected jump (20 -> 120), all subsequent values should be NaN
-    assert np.all(np.isnan(corrected_angles[3:]))
-    # Earlier values are preserved
-    assert np.array_equal(corrected_angles[:3], angles[:3])
+@pytest.mark.parametrize(
+    ("angles", "expected"),
+    [
+        # Ensure angle series without jumps remains unchanged
+        ([0, 10, 20, 25, 30], [0, 10, 20, 25, 30]),
+        # Ensure large angle jump nans-out subsequent values
+        ([0, 10, 20, 120, 130], [0, 10, 20, np.nan, np.nan]),
+    ],
+)
+def test_fix_angle_wrap(angles, expected):
+    corrected_angles = ha_line_profiles.fix_angle_wrap(np.array(angles, float), angle_jump=45)
+    np.testing.assert_array_equal(corrected_angles, expected)
