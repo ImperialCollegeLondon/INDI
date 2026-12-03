@@ -153,11 +153,11 @@ def test_read_and_process_pandas_missing_phase_folder(logger: Logger, mag_subfol
     ("columns", "match"),
     [
         # Error when a manufacturer column is absent in saved dataframe
-        pytest.param({"some_col": [1, 2, 3]}, "The 'Manufacturer' column is missing"),
+        pytest.param({"some_col": [1, 2, 3]}, "The 'Manufacturer' column is missing", id="missing_column"),
         # Error when dataframe contains no rows
-        pytest.param({"Manufacturer": []}, "The data DataFrame is empty"),
+        pytest.param({"Manufacturer": []}, "The data DataFrame is empty", id="empty"),
         # Reject unsupported manufacturer strings
-        pytest.param({"Manufacturer": ["unknown"]}, "Manufacturer not supported"),
+        pytest.param({"Manufacturer": ["unknown"]}, "Manufacturer not supported", id="unsupported"),
     ],
 )
 def test_read_and_process_pandas_manufacturer_errors(

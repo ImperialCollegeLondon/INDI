@@ -11,6 +11,10 @@ from indi.extensions import ha_line_profiles
 RADIUS_EPI = 30
 N_LINE_PROFILE_POINTS = 50
 
+# The phantom's slices: 0 has an endocardium, 1 does not
+SLICES = [pytest.param(0, id="with_endo"), pytest.param(1, id="without_endo")]
+DISTANCE_MAPS = ["distance_endo_maps", "distance_epi_maps", "distance_transmural_maps"]
+
 
 def _circle_contour(center_x: int, center_y: int, radius: int, n_points: int = 360) -> np.ndarray:
     """Create integer contour coordinates for a circle."""
@@ -66,7 +70,10 @@ def ha_phantom() -> HaPhantom:
         lv_centres={0: centre, 1: centre},  # (y, x) per slice
         slices=slices,
         # Slice 0 has a non-empty endocardium, slice 1 an empty one
-        segmentation={0: {"endocardium": np.array([1])}, 1: {"endocardium": np.array([])}},
+        segmentation={
+            0: {"endocardium": np.array([1])},
+            1: {"endocardium": np.array([])},
+        },
         info={"pixel_spacing": (1.0, 1.0)},
         average_images=np.zeros_like(ha),  # Required input, but not used by any assertion
     )
@@ -143,52 +150,34 @@ def test_returns_entry_per_slice(ha_result: HaResult, ha_phantom: HaPhantom):
     assert ha_result.distance_transmural_maps.shape == ha_phantom.mask_3c.shape
 
 
-@pytest.mark.parametrize(
-    "slice_index",
-    [
-        0,  # slice with an endocardium
-        1,  # slice without an endocardium
-    ],
-)
+@pytest.mark.parametrize("slice_index", SLICES)
 def test_line_profile_matrix_shape(ha_result: HaResult, fake_contours: np.ndarray, slice_index: int):
     lp_matrix = ha_result.ha_profiles[slice_index]["lp_matrix"]
     # One row per epicardial point, each profile resampled to a fixed number of points
     assert lp_matrix.shape == (fake_contours.shape[0], N_LINE_PROFILE_POINTS)
 
 
-@pytest.mark.parametrize(
-    "slice_index",
-    [
-        0,  # slice with an endocardium
-        1,  # slice without an endocardium
-    ],
-)
+@pytest.mark.parametrize("slice_index", SLICES)
 def test_wall_thickness_one_value_per_epi_point(ha_result: HaResult, fake_contours: np.ndarray, slice_index: int):
     assert len(ha_result.wall_thickness[slice_index]["wt"]) == fake_contours.shape[0]
 
 
-@pytest.mark.parametrize("slice_index", [0, 1])  # 0: with endocardium, 1: without endocardium
-@pytest.mark.parametrize("map_name", ["distance_endo_maps", "distance_epi_maps", "distance_transmural_maps"])
+@pytest.mark.parametrize("slice_index", SLICES)
+@pytest.mark.parametrize("map_name", DISTANCE_MAPS)
 def test_distance_maps_nan_outside_mask(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str, slice_index: int):
     outside_mask = ha_phantom.mask_3c[slice_index] == 0
     assert np.all(np.isnan(getattr(ha_result, map_name)[slice_index][outside_mask]))
 
 
-@pytest.mark.parametrize("slice_index", [0, 1])  # 0: with endocardium, 1: without endocardium
-@pytest.mark.parametrize("map_name", ["distance_endo_maps", "distance_epi_maps", "distance_transmural_maps"])
+@pytest.mark.parametrize("slice_index", SLICES)
+@pytest.mark.parametrize("map_name", DISTANCE_MAPS)
 def test_distance_maps_finite_inside_mask(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str, slice_index: int):
     inside_mask = ha_phantom.mask_3c[slice_index] != 0
     # Inside the mask should contain at least some finite values
     assert np.isfinite(getattr(ha_result, map_name)[slice_index][inside_mask]).any()
 
 
-@pytest.mark.parametrize(
-    "slice_index",
-    [
-        0,  # slice with an endocardium
-        1,  # slice without an endocardium
-    ],
-)
+@pytest.mark.parametrize("slice_index", SLICES)
 def test_summary_contains_statistics(ha_result: HaResult, slice_index: int):
     summary = ha_result.summary[slice_index]
     for key in ("median", "q25", "q75", "iqr", "r_sq", "slope", "y_pred"):
@@ -202,11 +191,11 @@ def test_summary_contains_statistics(ha_result: HaResult, slice_index: int):
     ("angles", "expected"),
     [
         # Ensure angle series without jumps remains unchanged
-        ([0, 10, 20, 25, 30], [0, 10, 20, 25, 30]),
+        pytest.param([0, 10, 20, 25, 30], [0, 10, 20, 25, 30], id="no_jump"),
         # Ensure large angle jump nans-out subsequent values
-        ([0, 10, 20, 120, 130], [0, 10, 20, np.nan, np.nan]),
+        pytest.param([0, 10, 20, 120, 130], [0, 10, 20, np.nan, np.nan], id="jump_sets_rest_nan"),
     ],
 )
-def test_fix_angle_wrap(angles, expected):
+def test_fix_angle_wrap(angles: list[float], expected: list[float]):
     corrected_angles = ha_line_profiles.fix_angle_wrap(np.array(angles, float), angle_jump=45)
     np.testing.assert_array_equal(corrected_angles, expected)
