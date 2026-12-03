@@ -21,14 +21,25 @@ def data_dir() -> Path:
     return DATA_DIR
 
 
+def _load_read_only(path: Path, key: str) -> np.ndarray:
+    """Load an array from an ``.npz`` file and make it read-only.
+
+    Session-scoped arrays are shared between tests, so any accidental in-place
+    write raises instead of silently affecting later tests.
+    """
+    with np.load(path) as data:
+        array = data[key]
+    array.flags.writeable = False
+    return array
+
+
 @pytest.fixture(scope="session")
 def tensor_true(data_dir: Path) -> np.ndarray:
-    """Load the shared ground-truth tensor."""
-    with np.load(data_dir / "DT.npz") as data:
-        return data["DT"]
+    """Load the shared ground-truth tensor (read-only)."""
+    return _load_read_only(data_dir / "DT.npz", "DT")
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")
 def tensor_fit_table(data_dir: Path) -> pd.DataFrame:
     """Load the noiseless DTI_numerical_phantom_3D table used by tensor-fitting tests."""
     # Here I am loading data from DTI_numerical_phantom_3D repo
@@ -36,12 +47,11 @@ def tensor_fit_table(data_dir: Path) -> pd.DataFrame:
     return pd.read_pickle(data_dir / "cdti_table.zip")
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def mask_3c(data_dir: Path) -> np.ndarray:
-    """Load the shared three-class phantom mask."""
+    """Load the shared three-class phantom mask (read-only)."""
     # 0 background, 1 left ventricle, 2 right ventricle
-    with np.load(data_dir / "mask_3c.npz") as data:
-        return data["mask_3c"]
+    return _load_read_only(data_dir / "mask_3c.npz", "mask_3c")
 
 
 @pytest.fixture
