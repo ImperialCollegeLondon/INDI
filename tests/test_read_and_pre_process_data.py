@@ -8,128 +8,104 @@ import pytest
 
 from indi.extensions.read_data.read_and_pre_process_data import read_and_process_pandas
 
+N_IMAGES = 3  # Dataframe rows in data.gz, one per image in images.h5
+IMAGE_SHAPE = (2, 2)  # (height, width) in pixels
+# DICOM metadata stored in the dataframe attrs; "Rows"/"Columns" are the image height/width in pixels
+INFO = {"Rows": IMAGE_SHAPE[0], "Columns": IMAGE_SHAPE[1]}
+
+
+def write_data_gz(folder: Path | str, columns: dict | None = None) -> pd.DataFrame:
+    """Write a ``data.gz`` metadata dataframe with ``INFO`` attached in its attrs.
+
+    Args:
+        folder (Path | str): Destination directory.
+        columns (dict | None): Dataframe columns. Defaults to ``N_IMAGES`` Siemens rows.
+
+    Returns:
+        pd.DataFrame: The dataframe written.
+    """
+    if columns is None:
+        columns = {"Manufacturer": ["siemens"] * N_IMAGES, "some_col": np.arange(N_IMAGES)}
+    df = pd.DataFrame(columns)
+    df.attrs["info"] = INFO
+    df.to_pickle(Path(folder) / "data.gz")
+    return df
+
+
+def write_images_h5(folder: Path | str, n: int) -> None:
+    """Write an ``images.h5`` file containing ``n`` dummy images of ``IMAGE_SHAPE``."""
+    images = np.arange(n * IMAGE_SHAPE[0] * IMAGE_SHAPE[1]).reshape(n, *IMAGE_SHAPE)
+    with h5py.File(Path(folder) / "images.h5", "w") as hf:
+        hf.create_dataset("pixel_values", data=images)
+
+
+def write_database(folder: Path | str, columns: dict | None = None) -> None:
+    """Write a ``data.gz`` and an ``images.h5`` with one image per dataframe row.
+
+    Args:
+        folder (Path | str): Destination directory.
+        columns (dict | None): Dataframe columns, passed to ``write_data_gz``.
+    """
+    df = write_data_gz(folder, columns)
+    write_images_h5(folder, n=len(df))
+
 
 @pytest.fixture
 def basic_settings(tmp_path: Path) -> dict:
-    """Set up a temporary diffusion_images folder with minimal settings."""
+    """Settings pointing at an empty diffusion_images folder."""
     dicom_folder = tmp_path / "diffusion_images"
     dicom_folder.mkdir()
     return {"dicom_folder": str(dicom_folder), "complex_data": False}
 
 
-def create_test_data_gz(
-    folder: Path | str,
-    info: dict | None = None,
-    manufacturer: str = "siemens",
-    n: int = 3,
-    columns: dict | None = None,
-) -> pd.DataFrame:
-    """Create a gzipped dataframe resembling diffusion metadata.
-
-    Args:
-        folder (Path | str): Destination directory for the pickle file.
-        info (dict | None): Optional metadata stored in ``attrs``.
-        manufacturer (str): Manufacturer name to inject in the dataframe.
-        n (int): Number of rows to generate.
-        columns (dict | None): Optional dataframe columns to write instead of defaults.
-
-    Returns:
-        pd.DataFrame: Generated dataframe with attached ``info`` metadata.
-    """
-    if columns is None:
-        columns = {"Manufacturer": [manufacturer] * n, "some_col": np.arange(n)}
-    df = pd.DataFrame(columns)
-    if info is None:
-        info = {"Rows": 2, "Columns": 2}
-    df.attrs["info"] = info
-    save_path = Path(folder) / "data.gz"
-    df.to_pickle(save_path)
-    return df
-
-
-def create_test_images_h5(folder: Path | str, n: int = 3, shape: tuple[int, int] = (2, 2)) -> np.ndarray:
-    """Create an HDF5 file with dummy image data.
-
-    Args:
-        folder (Path | str): Destination directory for the H5 file.
-        n (int): Number of images to create.
-        shape (tuple[int, int]): Spatial dimensions of each image.
-
-    Returns:
-        np.ndarray: Array of generated images.
-    """
-    images = np.arange(n * shape[0] * shape[1]).reshape(n, *shape)
-    save_path = Path(folder) / "images.h5"
-    with h5py.File(save_path, "w") as hf:
-        hf.create_dataset("pixel_values", data=images)
-    return images
-
-
-def write_database(folder: Path | str, n: int = 3, **kwargs) -> pd.DataFrame:
-    """Write a matching ``data.gz`` and ``images.h5`` pair into a folder.
-
-    Args:
-        folder (Path | str): Destination directory.
-        n (int): Number of rows and images to create.
-        **kwargs: Passed through to ``create_test_data_gz``.
-
-    Returns:
-        pd.DataFrame: Generated dataframe.
-    """
-    df = create_test_data_gz(folder, n=n, **kwargs)
-    create_test_images_h5(folder, n=len(df))
-    return df
-
-
 @pytest.fixture
-def basic_database(basic_settings: dict) -> dict:
-    """Write a magnitude-only database and return the settings pointing at it."""
+def magnitude_settings(basic_settings: dict) -> dict:
+    """Settings pointing at a magnitude-only database."""
     write_database(basic_settings["dicom_folder"])
     return basic_settings
 
 
 @pytest.fixture
-def magnitude_data_setup(basic_settings: dict) -> dict:
-    """Create a ``mag`` subfolder containing a database, without a phase folder."""
-    dicom_folder = Path(basic_settings["dicom_folder"])
-    mag_folder = dicom_folder / "mag"
+def mag_subfolder_settings(basic_settings: dict) -> dict:
+    """Settings pointing at a folder with a ``mag`` database but no ``phase`` folder."""
+    mag_folder = Path(basic_settings["dicom_folder"]) / "mag"
     mag_folder.mkdir()
     write_database(mag_folder)
-    return {"settings": basic_settings, "mag_folder": mag_folder, "dicom_folder": dicom_folder}
+    return basic_settings
 
 
 @pytest.fixture
-def complex_data_setup(magnitude_data_setup: dict) -> dict:
-    """Extend the magnitude setup with a ``phase`` subfolder containing a database."""
-    phase_folder = magnitude_data_setup["dicom_folder"] / "phase"
+def complex_settings(mag_subfolder_settings: dict) -> dict:
+    """Settings pointing at a folder with both ``mag`` and ``phase`` databases."""
+    phase_folder = Path(mag_subfolder_settings["dicom_folder"]) / "phase"
     phase_folder.mkdir()
     write_database(phase_folder)
-    return {**magnitude_data_setup, "phase_folder": phase_folder}
+    return mag_subfolder_settings
 
 
-def test_read_and_process_pandas_data_shape(logger: Logger, basic_database: dict):
+def test_read_and_process_pandas_data_shape(logger: Logger, magnitude_settings: dict):
     """Magnitude-only load returns image-bearing data, an empty phase frame and an info dict."""
-    data, data_phase, info = read_and_process_pandas(logger, basic_database)
+    data, data_phase, info = read_and_process_pandas(logger, magnitude_settings)
 
     assert isinstance(data, pd.DataFrame)
     assert data_phase.empty
     assert isinstance(info, dict)
     assert "image" in data.columns
-    assert len(data) == 3
+    assert len(data) == N_IMAGES
     assert all(isinstance(image, np.ndarray) for image in data["image"])
 
 
-def test_read_and_process_pandas_metadata_passthrough(logger: Logger, basic_database: dict):
+def test_read_and_process_pandas_metadata_passthrough(logger: Logger, magnitude_settings: dict):
     """Metadata stored in the dataframe attrs is returned unchanged."""
-    _, _, info = read_and_process_pandas(logger, basic_database)
+    _, _, info = read_and_process_pandas(logger, magnitude_settings)
 
-    assert info["Rows"] == 2
-    assert info["Columns"] == 2
+    assert info["Rows"] == INFO["Rows"]
+    assert info["Columns"] == INFO["Columns"]
 
 
-def test_read_and_process_pandas_infers_manufacturer(logger: Logger, basic_database: dict):
+def test_read_and_process_pandas_infers_manufacturer(logger: Logger, magnitude_settings: dict):
     """Manufacturer is inferred from the data when absent from the metadata."""
-    _, _, info = read_and_process_pandas(logger, basic_database)
+    _, _, info = read_and_process_pandas(logger, magnitude_settings)
 
     assert info["manufacturer"] == "siemens"
 
@@ -143,24 +119,22 @@ def test_read_and_process_pandas_missing_data_gz(logger: Logger, basic_settings:
 
 def test_read_and_process_pandas_missing_images_h5(logger: Logger, basic_settings: dict):
     """Ensure missing images.h5 triggers an OSError."""
-    create_test_data_gz(basic_settings["dicom_folder"])
+    write_data_gz(basic_settings["dicom_folder"])
     # No images.h5
     with pytest.raises(OSError):
         read_and_process_pandas(logger, basic_settings)
 
 
-def test_read_and_process_pandas_complex_data_sets_flag(logger: Logger, complex_data_setup: dict):
+def test_read_and_process_pandas_complex_data_sets_flag(logger: Logger, complex_settings: dict):
     """Finding mag and phase folders switches ``complex_data`` on in the settings."""
-    settings = complex_data_setup["settings"]
+    read_and_process_pandas(logger, complex_settings)
 
-    read_and_process_pandas(logger, settings)
-
-    assert settings["complex_data"] is True
+    assert complex_settings["complex_data"] is True
 
 
-def test_read_and_process_pandas_complex_data_returns_data(logger: Logger, complex_data_setup: dict):
+def test_read_and_process_pandas_complex_data_returns_data(logger: Logger, complex_settings: dict):
     """Complex load returns magnitude and phase dataframes with images and the inferred manufacturer."""
-    data, phase_data, info = read_and_process_pandas(logger, complex_data_setup["settings"])
+    data, phase_data, info = read_and_process_pandas(logger, complex_settings)
 
     assert isinstance(data, pd.DataFrame)
     assert isinstance(phase_data, pd.DataFrame)
@@ -169,10 +143,10 @@ def test_read_and_process_pandas_complex_data_returns_data(logger: Logger, compl
     assert info["manufacturer"] == "siemens"
 
 
-def test_read_and_process_pandas_missing_phase_folder(logger: Logger, magnitude_data_setup: dict):
+def test_read_and_process_pandas_missing_phase_folder(logger: Logger, mag_subfolder_settings: dict):
     """Raise when complex data is requested without a phase folder."""
     with pytest.raises(FileNotFoundError):
-        read_and_process_pandas(logger, magnitude_data_setup["settings"])
+        read_and_process_pandas(logger, mag_subfolder_settings)
 
 
 @pytest.mark.parametrize(
