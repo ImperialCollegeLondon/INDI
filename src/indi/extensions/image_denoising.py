@@ -126,7 +126,7 @@ def image_denoising(
                 if settings["image_denoising"] == "cnlm":
                     denoised_images = collaborative_nlm(
                         config_images,
-                        h=10,
+                        h=sigma,
                         patch_radius=1,
                         search_radius=[2, 2],
                         rician=True,
@@ -134,11 +134,11 @@ def image_denoising(
                     )
                 elif settings["image_denoising"] == "ascm":
                     denoised_images_low = collaborative_nlm(
-                        config_images, h=10, patch_radius=1, search_radius=10, rician=True, sigma=sigma
+                        config_images, h=sigma, patch_radius=1, search_radius=10, rician=True, sigma=sigma
                     )
 
                     denoised_images_high = collaborative_nlm(
-                        config_images, h=10, patch_radius=2, search_radius=10, rician=True, sigma=sigma
+                        config_images, h=sigma, patch_radius=2, search_radius=10, rician=True, sigma=sigma
                     )
 
                     denoised_images = adaptive_soft_matching(
