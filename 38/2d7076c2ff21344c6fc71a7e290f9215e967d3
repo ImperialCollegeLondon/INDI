@@ -1,0 +1,25 @@
+tests/test_tensor_fittings.py
+  s_7d95b0efd58e10::t_1c64f39c0db640 2,10-43,53,56,58-61,63,69,73-75
+  h_e76403a1cd4bf1 65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "382d7076c2ff21344c6fc71a7e290f9215e967d3",
+  "prompts": {},
+  "humans": {
+    "h_e76403a1cd4bf1": {
+      "author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  },
+  "sessions": {
+    "s_7d95b0efd58e10": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "de1914bf-e452-466e-b750-2759030f9a30",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
