@@ -1,0 +1,21 @@
+tests/test_ha_line_profiles.py
+  s_6e20dd25ceaa92::t_864b6b2a357a47 14,16,62-69,73,75-78,85-90,92-93,100,102-104,107,109-110,113-118,121,123-126,129,131-134,137,139-145
+tests/test_tensor_fittings.py
+  s_6e20dd25ceaa92::t_994d2da69880f5 16-17,19,21-24,29,40,44-48,50-52,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4d5f3f53956e922eddf54da1378ad1935ae6e83c",
+  "prompts": {},
+  "sessions": {
+    "s_6e20dd25ceaa92": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "df5e086b-762f-412d-8963-91dc23bb518a",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
