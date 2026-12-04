@@ -1,7 +1,6 @@
 from collections.abc import Callable
 from logging import Logger
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -13,43 +12,21 @@ from indi.extensions.tensor_fittings import dipy_tensor_fit
 SLICE_IDX = 0
 
 
-class TensorFitInputs(NamedTuple):
-    """Phantom data prepared in the form dipy_tensor_fit expects."""
-
-    data: pd.DataFrame
-    slices: list[int]
-    info: dict
-    average_images: dict[int, np.ndarray]
-
-
 @pytest.fixture(scope="module")
-def tensor_fit_table(data_dir: Path) -> pd.DataFrame:
-    """Load the noiseless DTI_numerical_phantom_3D table used by tensor-fitting tests."""
+def tensor_fit_data(data_dir: Path) -> pd.DataFrame:
+    """Noiseless DTI_numerical_phantom_3D table with the columns dipy_tensor_fit expects.
+
+    Module-scoped as dipy_tensor_fit only reads ``data``.
+    """
     # Here I am loading data from DTI_numerical_phantom_3D repo
     # Load table with pixel values, b_values and directions
-    return pd.read_pickle(data_dir / "cdti_table.zip")
-
-
-@pytest.fixture
-def tensor_fit_inputs(tensor_fit_table: pd.DataFrame) -> TensorFitInputs:
-    """Noiseless phantom table with the columns, info and average images the fit needs.
-
-    Function-scoped because dipy_tensor_fit writes fitting statistics into ``info``.
-    """
-    # Rename and add the columns expected by the function
-    data = tensor_fit_table.rename(columns={"direction": "diffusion_direction"})
+    table = pd.read_pickle(data_dir / "cdti_table.zip")
+    data = table.rename(columns={"direction": "diffusion_direction"})
     data["slice_position"] = "0.0"
     data["slice_integer"] = SLICE_IDX
     data["to_be_removed"] = False
     data["bmatrix"] = None
-
-    slices = [SLICE_IDX]
-    return TensorFitInputs(
-        data=data,
-        slices=slices,
-        info={"img_size": data["image"][0].shape, "n_slices": len(slices)},
-        average_images={SLICE_IDX: data["image"].mean(axis=0)},
-    )
+    return data
 
 
 @pytest.mark.parametrize("debug", [True, False])
@@ -60,17 +37,22 @@ def test_dipy_tensor_fit(
     logger: Logger,
     mask_3c: np.ndarray,
     tensor_true: np.ndarray,
-    tensor_fit_inputs: TensorFitInputs,
+    tensor_fit_data: pd.DataFrame,
     make_results_settings: Callable[..., dict],
 ):
     """Fit tensors to noiseless phantom data and compare with the ground truth."""
+    slices = [SLICE_IDX]
+    # dipy_tensor_fit writes fitting statistics into info, so build it fresh for each test
+    info = {"img_size": tensor_fit_data["image"][0].shape, "n_slices": len(slices)}
+    average_images = {SLICE_IDX: tensor_fit_data["image"].mean(axis=0)}
+
     tensor, _, _, residuals_map, _, _, _ = dipy_tensor_fit(
-        slices=tensor_fit_inputs.slices,
-        data=tensor_fit_inputs.data,
-        info=tensor_fit_inputs.info,
+        slices=slices,
+        data=tensor_fit_data,
+        info=info,
         settings=make_results_settings(debug=debug),
         mask_3c=mask_3c,
-        average_images=tensor_fit_inputs.average_images,
+        average_images=average_images,
         logger=logger,
         method=method,
         quick_mode=False,

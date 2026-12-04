@@ -11,8 +11,9 @@ CENTRE = (50, 50)  # (y, x)
 RADIUS_EPI = 30
 N_LINE_PROFILE_POINTS = 50
 
+IMAGE_SIZE = 101
 # The phantom's slices: 0 has an endocardium, 1 does not
-SLICES = [pytest.param(0, id="with_endo"), pytest.param(1, id="without_endo")]
+SLICES = [0, 1]
 DISTANCE_MAPS = ["distance_endo_maps", "distance_epi_maps", "distance_transmural_maps"]
 
 
@@ -45,18 +46,6 @@ def _fake_spline_interpolate_contour(contour: np.ndarray, n_points: int, join_en
     return contour[idxs].astype(float)
 
 
-class HaPhantom(NamedTuple):
-    """Synthetic inputs for get_ha_line_profiles_and_distance_maps."""
-
-    ha: np.ndarray
-    mask_3c: np.ndarray
-    lv_centres: dict
-    slices: list[int]
-    segmentation: dict
-    info: dict
-    average_images: np.ndarray
-
-
 class HaResult(NamedTuple):
     """Named outputs of get_ha_line_profiles_and_distance_maps."""
 
@@ -70,116 +59,90 @@ class HaResult(NamedTuple):
 
 
 @pytest.fixture(scope="module")
-def ha_phantom() -> HaPhantom:
-    """Two-slice disc phantom (arrays read-only): slice 0 has an endocardium, slice 1 does not."""
-    image_height = image_width = 101
-    slices = [0, 1]
-
-    yy, xx = np.meshgrid(np.arange(image_height), np.arange(image_width), indexing="ij")
-    radial_distance = np.sqrt((xx - CENTRE[1]) ** 2 + (yy - CENTRE[0]) ** 2)
-
-    # Radial gradient, so there are HA values inside the mask
-    ha = np.broadcast_to(radial_distance, (len(slices), image_height, image_width)).copy()
-
-    mask_3c = np.zeros((len(slices), image_height, image_width), dtype=np.uint8)
-    mask_3c[:, radial_distance <= RADIUS_EPI] = 1  # Myocardium labelled as 1
-
-    average_images = np.zeros_like(ha)  # Required input, but not used by any assertion
-
-    # The phantom is shared between tests, so any accidental in-place write should raise
-    for array in (ha, mask_3c, average_images):
-        array.flags.writeable = False
-
-    return HaPhantom(
-        ha=ha,
-        mask_3c=mask_3c,
-        lv_centres={0: CENTRE, 1: CENTRE},  # (y, x) per slice
-        slices=slices,
-        # Slice 0 has a non-empty endocardium, slice 1 an empty one
-        segmentation={
-            0: {"endocardium": np.array([1])},
-            1: {"endocardium": np.array([])},
-        },
-        info={"pixel_spacing": (1.0, 1.0)},
-        average_images=average_images,
-    )
+def phantom_mask() -> np.ndarray:
+    """Mask of a disc-shaped myocardium (label 1) repeated over each slice, read-only."""
+    yy, xx = np.meshgrid(np.arange(IMAGE_SIZE), np.arange(IMAGE_SIZE), indexing="ij")
+    disc = (yy - CENTRE[0]) ** 2 + (xx - CENTRE[1]) ** 2 <= RADIUS_EPI**2
+    mask_3c = np.zeros((len(SLICES), IMAGE_SIZE, IMAGE_SIZE), dtype=np.uint8)
+    mask_3c[:, disc] = 1
+    mask_3c.flags.writeable = False
+    return mask_3c
 
 
 @pytest.fixture(scope="module")
-def ha_result(ha_phantom: HaPhantom, make_results_settings: Callable[..., dict], logger: Logger) -> HaResult:
+def ha_result(phantom_mask: np.ndarray, make_results_settings: Callable[..., dict], logger: Logger) -> HaResult:
     """Run the function under test once, with contour detection replaced by deterministic circles."""
+    yy, xx = np.meshgrid(np.arange(IMAGE_SIZE), np.arange(IMAGE_SIZE), indexing="ij")
+    # Radial gradient, so there are HA values inside the mask
+    ha = np.broadcast_to(np.sqrt((xx - CENTRE[1]) ** 2 + (yy - CENTRE[0]) ** 2), phantom_mask.shape)
+
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(ha_line_profiles, "get_sa_contours", _fake_get_sa_contours)
         mp.setattr(ha_line_profiles, "get_epi_contour", _fake_get_epi_contour)
         mp.setattr(ha_line_profiles, "spline_interpolate_contour", _fake_spline_interpolate_contour)
         return HaResult(
             *ha_line_profiles.get_ha_line_profiles_and_distance_maps(
-                HA=ha_phantom.ha,
-                lv_centres=ha_phantom.lv_centres,
-                slices=ha_phantom.slices,
-                mask_3c=ha_phantom.mask_3c,
-                segmentation=ha_phantom.segmentation,
+                HA=ha,
+                lv_centres={0: CENTRE, 1: CENTRE},  # (y, x) per slice
+                slices=SLICES,
+                mask_3c=phantom_mask,
+                # Slice 0 has a non-empty endocardium, slice 1 an empty one
+                segmentation={0: {"endocardium": np.array([1])}, 1: {"endocardium": np.array([])}},
                 settings=make_results_settings(),
-                info=ha_phantom.info,
-                average_images=ha_phantom.average_images,
+                info={"pixel_spacing": (1.0, 1.0)},
+                average_images=np.zeros(phantom_mask.shape),  # Required input, but not used by any assertion
                 logger=logger,
                 ventricle="LV",
             )
         )
 
 
-def test_returns_entry_per_slice(ha_result: HaResult, ha_phantom: HaPhantom):
+def test_returns_entry_per_slice(ha_result: HaResult):
     """Each per-slice dict output has one entry per processed slice."""
-    expected_slices = set(ha_phantom.slices)
-    assert set(ha_result.ha_profiles) == expected_slices
-    assert set(ha_result.wall_thickness) == expected_slices
-    assert set(ha_result.summary) == expected_slices
+    assert set(ha_result.ha_profiles) == set(SLICES)
+    assert set(ha_result.wall_thickness) == set(SLICES)
+    assert set(ha_result.summary) == set(SLICES)
 
 
-@pytest.mark.parametrize("map_name", ["bullseye_maps", *DISTANCE_MAPS])
-def test_maps_match_mask_shape(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str):
+def test_maps_match_mask_shape(ha_result: HaResult, phantom_mask: np.ndarray):
     """Each map output has the same shape as the mask."""
-    assert getattr(ha_result, map_name).shape == ha_phantom.mask_3c.shape
+    for map_name in ["bullseye_maps", *DISTANCE_MAPS]:
+        assert getattr(ha_result, map_name).shape == phantom_mask.shape, map_name
 
 
-@pytest.mark.parametrize("slice_index", SLICES)
-def test_line_profile_matrix_shape(ha_result: HaResult, slice_index: int):
-    """There is one line profile per epicardial point, each resampled to a fixed length."""
-    lp_matrix = ha_result.ha_profiles[slice_index]["lp_matrix"]
-    assert lp_matrix.shape == (len(EPI_CONTOUR), N_LINE_PROFILE_POINTS)
+def test_one_profile_and_wall_thickness_per_epi_point(ha_result: HaResult):
+    """Each slice has one line profile (resampled to a fixed length) and one wall thickness per epicardial point."""
+    for slice_index in SLICES:
+        lp_matrix = ha_result.ha_profiles[slice_index]["lp_matrix"]
+        assert lp_matrix.shape == (len(EPI_CONTOUR), N_LINE_PROFILE_POINTS), slice_index
+        assert len(ha_result.wall_thickness[slice_index]["wt"]) == len(EPI_CONTOUR), slice_index
 
 
-@pytest.mark.parametrize("slice_index", SLICES)
-def test_wall_thickness_one_value_per_epi_point(ha_result: HaResult, slice_index: int):
-    """There is one wall-thickness value per epicardial point."""
-    assert len(ha_result.wall_thickness[slice_index]["wt"]) == len(EPI_CONTOUR)
-
-
-@pytest.mark.parametrize("slice_index", SLICES)
-@pytest.mark.parametrize("map_name", DISTANCE_MAPS)
-def test_distance_maps_nan_outside_mask(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str, slice_index: int):
+def test_distance_maps_nan_outside_mask(ha_result: HaResult, phantom_mask: np.ndarray):
     """Distance maps are NaN everywhere outside the myocardium."""
-    outside_mask = ha_phantom.mask_3c[slice_index] == 0
-    assert np.all(np.isnan(getattr(ha_result, map_name)[slice_index][outside_mask]))
+    for map_name in DISTANCE_MAPS:
+        for slice_index in SLICES:
+            outside_mask = phantom_mask[slice_index] == 0
+            assert np.all(np.isnan(getattr(ha_result, map_name)[slice_index][outside_mask])), (map_name, slice_index)
 
 
-@pytest.mark.parametrize("slice_index", SLICES)
-@pytest.mark.parametrize("map_name", DISTANCE_MAPS)
-def test_distance_maps_finite_inside_mask(ha_result: HaResult, ha_phantom: HaPhantom, map_name: str, slice_index: int):
+def test_distance_maps_finite_inside_mask(ha_result: HaResult, phantom_mask: np.ndarray):
     """Distance maps contain at least some finite values inside the myocardium."""
-    inside_mask = ha_phantom.mask_3c[slice_index] != 0
-    assert np.isfinite(getattr(ha_result, map_name)[slice_index][inside_mask]).any()
+    for map_name in DISTANCE_MAPS:
+        for slice_index in SLICES:
+            inside_mask = phantom_mask[slice_index] != 0
+            assert np.isfinite(getattr(ha_result, map_name)[slice_index][inside_mask]).any(), (map_name, slice_index)
 
 
-@pytest.mark.parametrize("slice_index", SLICES)
-def test_summary_contains_statistics(ha_result: HaResult, slice_index: int):
+def test_summary_contains_statistics(ha_result: HaResult):
     """The transmural summary has the profile statistics and the linear-fit results."""
-    summary = ha_result.summary[slice_index]
-    for key in ("median", "q25", "q75", "iqr", "r_sq", "slope", "y_pred"):
-        assert key in summary
-    assert isinstance(summary["median"], np.ndarray)
-    # r_sq should be a scalar (float or convertible)
-    assert np.isscalar(summary["r_sq"])
+    for slice_index in SLICES:
+        summary = ha_result.summary[slice_index]
+        for key in ("median", "q25", "q75", "iqr", "r_sq", "slope", "y_pred"):
+            assert key in summary, (key, slice_index)
+        assert isinstance(summary["median"], np.ndarray)
+        # r_sq should be a scalar (float or convertible)
+        assert np.isscalar(summary["r_sq"])
 
 
 @pytest.mark.parametrize(
