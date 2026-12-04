@@ -1,13 +1,13 @@
-import logging
+from collections.abc import Callable
 from logging import Logger
 from typing import NamedTuple
 
 import numpy as np
 import pytest
-from pytest import LogCaptureFixture, MonkeyPatch
 
 from indi.extensions import ha_line_profiles
 
+CENTRE = (50, 50)  # (y, x)
 RADIUS_EPI = 30
 N_LINE_PROFILE_POINTS = 50
 
@@ -22,6 +22,27 @@ def _circle_contour(center_x: int, center_y: int, radius: int, n_points: int = 3
     xs = (center_x + radius * np.cos(angles)).astype(np.int32)
     ys = (center_y + radius * np.sin(angles)).astype(np.int32)
     return np.column_stack((xs, ys))
+
+
+# Deterministic (x, y) contours standing in for OpenCV contour detection
+EPI_CONTOUR = _circle_contour(CENTRE[1], CENTRE[0], RADIUS_EPI, n_points=360)
+ENDO_CONTOUR = _circle_contour(CENTRE[1], CENTRE[0], RADIUS_EPI // 3, n_points=180)
+
+
+def _fake_get_sa_contours(mask_uint8: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    return EPI_CONTOUR, ENDO_CONTOUR
+
+
+def _fake_get_epi_contour(mask_uint8: np.ndarray) -> np.ndarray:
+    return EPI_CONTOUR
+
+
+def _fake_spline_interpolate_contour(contour: np.ndarray, n_points: int, join_ends: bool = False) -> np.ndarray:
+    # Return a denser version of the provided contour (float)
+    if contour.shape[0] == 0:
+        return contour
+    idxs = np.linspace(0, contour.shape[0] - 1, n_points).astype(int)
+    return contour[idxs].astype(float)
 
 
 class HaPhantom(NamedTuple):
@@ -48,15 +69,14 @@ class HaResult(NamedTuple):
     summary: dict
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def ha_phantom() -> HaPhantom:
-    """Two-slice disc phantom: slice 0 has an endocardium, slice 1 does not."""
+    """Two-slice disc phantom (arrays read-only): slice 0 has an endocardium, slice 1 does not."""
     image_height = image_width = 101
-    centre = (50, 50)  # (y, x)
     slices = [0, 1]
 
     yy, xx = np.meshgrid(np.arange(image_height), np.arange(image_width), indexing="ij")
-    radial_distance = np.sqrt((xx - centre[1]) ** 2 + (yy - centre[0]) ** 2)
+    radial_distance = np.sqrt((xx - CENTRE[1]) ** 2 + (yy - CENTRE[0]) ** 2)
 
     # Radial gradient, so there are HA values inside the mask
     ha = np.broadcast_to(radial_distance, (len(slices), image_height, image_width)).copy()
@@ -64,10 +84,16 @@ def ha_phantom() -> HaPhantom:
     mask_3c = np.zeros((len(slices), image_height, image_width), dtype=np.uint8)
     mask_3c[:, radial_distance <= RADIUS_EPI] = 1  # Myocardium labelled as 1
 
+    average_images = np.zeros_like(ha)  # Required input, but not used by any assertion
+
+    # The phantom is shared between tests, so any accidental in-place write should raise
+    for array in (ha, mask_3c, average_images):
+        array.flags.writeable = False
+
     return HaPhantom(
         ha=ha,
         mask_3c=mask_3c,
-        lv_centres={0: centre, 1: centre},  # (y, x) per slice
+        lv_centres={0: CENTRE, 1: CENTRE},  # (y, x) per slice
         slices=slices,
         # Slice 0 has a non-empty endocardium, slice 1 an empty one
         segmentation={
@@ -75,68 +101,31 @@ def ha_phantom() -> HaPhantom:
             1: {"endocardium": np.array([])},
         },
         info={"pixel_spacing": (1.0, 1.0)},
-        average_images=np.zeros_like(ha),  # Required input, but not used by any assertion
+        average_images=average_images,
     )
 
 
-@pytest.fixture
-def fake_contours(monkeypatch: MonkeyPatch, ha_phantom: HaPhantom) -> np.ndarray:
-    """Replace contour detection and spline fitting with deterministic circles.
-
-    Returns the epicardial contour, which sets the expected number of line profiles.
-    """
-    centre_y, centre_x = ha_phantom.lv_centres[0]
-    epi_contour = _circle_contour(centre_x, centre_y, RADIUS_EPI, n_points=360)
-    endo_contour = _circle_contour(centre_x, centre_y, RADIUS_EPI // 3, n_points=180)
-
-    def fake_get_sa_contours(mask_uint8: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        # Return epi, endo contours (x, y pairs)
-        return epi_contour, endo_contour
-
-    def fake_get_epi_contour(mask_uint8: np.ndarray) -> np.ndarray:
-        return epi_contour
-
-    def fake_spline_interpolate_contour(
-        contour: np.ndarray,
-        n_points: int,
-        join_ends: bool = False,
-    ) -> np.ndarray:
-        # Return a denser version of the provided contour (float)
-        if contour.shape[0] == 0:
-            return contour
-        idxs = np.linspace(0, contour.shape[0] - 1, n_points).astype(int)
-        return contour[idxs].astype(float)
-
-    monkeypatch.setattr(ha_line_profiles, "get_sa_contours", fake_get_sa_contours)
-    monkeypatch.setattr(ha_line_profiles, "get_epi_contour", fake_get_epi_contour)
-    monkeypatch.setattr(ha_line_profiles, "spline_interpolate_contour", fake_spline_interpolate_contour)
-    return epi_contour
-
-
-@pytest.fixture
-def ha_result(
-    ha_phantom: HaPhantom,
-    fake_contours: np.ndarray,
-    results_settings: dict,
-    logger: Logger,
-    caplog: LogCaptureFixture,
-) -> HaResult:
-    """Run the function under test on the phantom."""
-    caplog.set_level(logging.DEBUG, logger=logger.name)
-    return HaResult(
-        *ha_line_profiles.get_ha_line_profiles_and_distance_maps(
-            HA=ha_phantom.ha,
-            lv_centres=ha_phantom.lv_centres,
-            slices=ha_phantom.slices,
-            mask_3c=ha_phantom.mask_3c,
-            segmentation=ha_phantom.segmentation,
-            settings=results_settings,
-            info=ha_phantom.info,
-            average_images=ha_phantom.average_images,
-            logger=logger,
-            ventricle="LV",
+@pytest.fixture(scope="module")
+def ha_result(ha_phantom: HaPhantom, make_results_settings: Callable[..., dict], logger: Logger) -> HaResult:
+    """Run the function under test once, with contour detection replaced by deterministic circles."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ha_line_profiles, "get_sa_contours", _fake_get_sa_contours)
+        mp.setattr(ha_line_profiles, "get_epi_contour", _fake_get_epi_contour)
+        mp.setattr(ha_line_profiles, "spline_interpolate_contour", _fake_spline_interpolate_contour)
+        return HaResult(
+            *ha_line_profiles.get_ha_line_profiles_and_distance_maps(
+                HA=ha_phantom.ha,
+                lv_centres=ha_phantom.lv_centres,
+                slices=ha_phantom.slices,
+                mask_3c=ha_phantom.mask_3c,
+                segmentation=ha_phantom.segmentation,
+                settings=make_results_settings(),
+                info=ha_phantom.info,
+                average_images=ha_phantom.average_images,
+                logger=logger,
+                ventricle="LV",
+            )
         )
-    )
 
 
 def test_returns_entry_per_slice(ha_result: HaResult, ha_phantom: HaPhantom):
@@ -154,16 +143,16 @@ def test_maps_match_mask_shape(ha_result: HaResult, ha_phantom: HaPhantom, map_n
 
 
 @pytest.mark.parametrize("slice_index", SLICES)
-def test_line_profile_matrix_shape(ha_result: HaResult, fake_contours: np.ndarray, slice_index: int):
+def test_line_profile_matrix_shape(ha_result: HaResult, slice_index: int):
     """There is one line profile per epicardial point, each resampled to a fixed length."""
     lp_matrix = ha_result.ha_profiles[slice_index]["lp_matrix"]
-    assert lp_matrix.shape == (fake_contours.shape[0], N_LINE_PROFILE_POINTS)
+    assert lp_matrix.shape == (len(EPI_CONTOUR), N_LINE_PROFILE_POINTS)
 
 
 @pytest.mark.parametrize("slice_index", SLICES)
-def test_wall_thickness_one_value_per_epi_point(ha_result: HaResult, fake_contours: np.ndarray, slice_index: int):
+def test_wall_thickness_one_value_per_epi_point(ha_result: HaResult, slice_index: int):
     """There is one wall-thickness value per epicardial point."""
-    assert len(ha_result.wall_thickness[slice_index]["wt"]) == fake_contours.shape[0]
+    assert len(ha_result.wall_thickness[slice_index]["wt"]) == len(EPI_CONTOUR)
 
 
 @pytest.mark.parametrize("slice_index", SLICES)

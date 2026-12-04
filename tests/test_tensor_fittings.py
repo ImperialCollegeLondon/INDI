@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from logging import Logger
 from pathlib import Path
 from typing import NamedTuple
@@ -60,14 +61,14 @@ def test_dipy_tensor_fit(
     mask_3c: np.ndarray,
     tensor_true: np.ndarray,
     tensor_fit_inputs: TensorFitInputs,
-    results_settings: dict,
+    make_results_settings: Callable[..., dict],
 ):
     """Fit tensors to noiseless phantom data and compare with the ground truth."""
     tensor, _, _, residuals_map, _, _, _ = dipy_tensor_fit(
         slices=tensor_fit_inputs.slices,
         data=tensor_fit_inputs.data,
         info=tensor_fit_inputs.info,
-        settings=results_settings | {"debug": debug},
+        settings=make_results_settings(debug=debug),
         mask_3c=mask_3c,
         average_images=tensor_fit_inputs.average_images,
         logger=logger,

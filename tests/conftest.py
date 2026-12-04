@@ -1,6 +1,8 @@
 import logging
+from collections.abc import Callable
 from logging import Logger
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -53,15 +55,24 @@ def lv_myocardium(mask_3c: np.ndarray) -> np.ndarray:
     return lv
 
 
-@pytest.fixture
-def results_settings(tmp_path: Path) -> dict:
-    """Create shared results/results_b and debug folders with their settings."""
-    results_dir = tmp_path / "results"
-    (results_dir / "results_b").mkdir(parents=True)
-    debug_folder = tmp_path / "debug"
-    debug_folder.mkdir()
-    return {
-        "results": str(results_dir),
-        "debug_folder": str(debug_folder),
-        "debug": False,
-    }
+@pytest.fixture(scope="session")
+def make_results_settings(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., dict]:
+    """Return a factory for settings pointing at fresh results/results_b and debug folders.
+
+    Each call creates new folders, so callers never share outputs. Keyword arguments
+    override or extend the defaults, e.g. ``make_results_settings(debug=True)``.
+    """
+
+    def make(**overrides: Any) -> dict:
+        base_dir = tmp_path_factory.mktemp("results_settings")
+        results_dir = base_dir / "results"
+        (results_dir / "results_b").mkdir(parents=True)
+        debug_folder = base_dir / "debug"
+        debug_folder.mkdir()
+        return {
+            "results": str(results_dir),
+            "debug_folder": str(debug_folder),
+            "debug": False,
+        } | overrides
+
+    return make
