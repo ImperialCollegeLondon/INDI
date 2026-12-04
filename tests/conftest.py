@@ -8,7 +8,7 @@ import pytest
 DATA_DIR = Path(__file__).parent / "data"
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def logger() -> Logger:
     """Provide a logger instance for tests."""
     return logging.getLogger("test_logger")

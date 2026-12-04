@@ -29,7 +29,7 @@ class SnrResult(NamedTuple):
     snr_b0_lv: dict
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def snr_result(mask_3c: np.ndarray, data_dir: Path, logger: Logger) -> SnrResult:
     """Run get_snr_maps on data simulated with SNR 20."""
     # Here I am loading data created by create_dwi_dicoms.py in DTI_numerical_phantom_3D repo

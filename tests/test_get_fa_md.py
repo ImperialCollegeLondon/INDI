@@ -28,7 +28,7 @@ def _analytic_metrics() -> dict[str, np.ndarray]:
 EXPECTED = _analytic_metrics()
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def fa_md_result(mask_3c: np.ndarray, tensor_true: np.ndarray, logger: Logger) -> dict:
     """Run get_fa_md once on the phantom tensor, keyed by metric name."""
     eigenvalues, _ = np.linalg.eigh(np.nan_to_num(tensor_true))
