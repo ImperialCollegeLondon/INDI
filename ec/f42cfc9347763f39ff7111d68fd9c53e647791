@@ -1,0 +1,23 @@
+tests/conftest.py
+  s_247cdbd5a59fb4::t_c2d370a72747d2 11
+tests/test_extensions.py
+  s_247cdbd5a59fb4::t_dd916a87f3c842 32
+tests/test_get_fa_md.py
+  s_247cdbd5a59fb4::t_41fc7c9cbf0da7 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ecf42cfc9347763f39ff7111d68fd9c53e647791",
+  "prompts": {},
+  "sessions": {
+    "s_247cdbd5a59fb4": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "10abaaad-4349-44d7-a96b-97a8b4a31ab3",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
