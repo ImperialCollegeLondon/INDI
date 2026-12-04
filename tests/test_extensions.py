@@ -66,14 +66,14 @@ def test_get_snr_maps_noise(snr_result: SnrResult, lv_myocardium: np.ndarray):
     )
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def cardiac_coordinates_true(data_dir: Path) -> dict[str, np.ndarray]:
     """Phantom reference cardiac coordinates."""
     with np.load(data_dir / "cardiac_coordinates.npz") as data:
         return {key: data[key] for key in data.files}
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def cardiac_coordinates_calculated(mask_3c: np.ndarray) -> dict[str, np.ndarray]:
     """Cardiac coordinates computed from the mask."""
     return get_cylindrical_coordinates_short_axis(mask_3c)
