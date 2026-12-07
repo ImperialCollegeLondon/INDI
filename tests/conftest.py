@@ -46,9 +46,10 @@ def mask_3c(data_dir: Path) -> np.ndarray:
 
 @pytest.fixture
 def results_settings(tmp_path: Path) -> dict:
-    """Create shared results/results_b and debug folders with their settings."""
+    """Create shared results/results_b, results/data and debug folders with their settings."""
     results_dir = tmp_path / "results"
     (results_dir / "results_b").mkdir(parents=True)
+    (results_dir / "data").mkdir()
     debug_folder = tmp_path / "debug"
     debug_folder.mkdir()
     return {
