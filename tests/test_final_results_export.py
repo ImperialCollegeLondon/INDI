@@ -1,9 +1,10 @@
 from pathlib import Path
 
+import h5py
 import numpy as np
 import pandas as pd
 
-from indi.extensions.final_results_export import export_summary_table
+from indi.extensions.final_results_export import export_summary_table, export_to_hdf5
 
 
 def test_export_summary_table(results_settings: dict):
@@ -24,3 +25,24 @@ def test_export_summary_table(results_settings: dict):
     assert table.loc["MD", "Mean"] == 300.0
     assert table.loc["HAT_1 slope", "Mean"] == -10.0
     assert table.loc["SNR_b0", "Mean"] == 20.0
+
+
+def test_export_to_hdf5(results_settings: dict):
+    """Save arrays and floats, including ones nested two dictionaries deep, plus the mask."""
+    fa = np.arange(4.0).reshape((1, 2, 2))
+    mask_3c = np.ones((1, 2, 2))
+    dti = {
+        "fa": fa,
+        # neither an array nor a float, so skipped
+        "method": "LS",
+        # the integer next to the nested dictionary used to raise an AttributeError
+        "ha_line_profiles": {0: {"slope": -10.0}, "n_slices": 1},
+    }
+
+    export_to_hdf5(dti, mask_3c, results_settings)
+
+    with h5py.File(Path(results_settings["results"]) / "data" / "DTI_maps.h5", "r") as hf:
+        assert set(hf) == {"fa", "ha_line_profiles_0_slope", "mask"}
+        assert np.array_equal(hf["fa"][:], fa)
+        assert hf["ha_line_profiles_0_slope"][()] == -10.0
+        assert np.array_equal(hf["mask"][:], mask_3c)
