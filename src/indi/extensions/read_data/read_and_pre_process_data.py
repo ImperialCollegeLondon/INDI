@@ -651,7 +651,7 @@ def adjust_b_val_and_dir(
     Args:
         data (pd.DataFrame): DataFrame with DWI metadata to update in-place.
         settings (dict): Runtime configuration including ``"sequence_type"``,
-            ``"ex_vivo"``, ``"assumed_rr_interval"``, and
+            ``"assumed_rr_interval"``, and
             ``"calculated_real_b0"`` keys.
         info (dict): Metadata dict containing ``"image_orientation_patient"``
             and ``"manufacturer"``.
@@ -733,21 +733,17 @@ def adjust_b_val_and_dir(
         # spoiler gradients
         data["b_value"] = data["b_value"].apply(lambda x: calculated_real_b0 if x == 0 else x)
 
-        # for in-vivo, also adjust all b-values relative to the assumed RR interval
-        if not settings["ex_vivo"]:
+        # adjust all b-values relative to the assumed RR interval
+        def adjust_b_values(val, nom_interval, ass_rr_int, est_rr_int):
+            if nom_interval != 0.0 and nom_interval is not None:
+                return val * (nom_interval * 1e-3) / (ass_rr_int * 1e-3)
+            else:
+                return val * (est_rr_int * 1e-3) / (ass_rr_int * 1e-3)
 
-            def adjust_b_values(val, nom_interval, ass_rr_int, est_rr_int):
-                if nom_interval != 0.0 and nom_interval is not None:
-                    return val * (nom_interval * 1e-3) / (ass_rr_int * 1e-3)
-                else:
-                    return val * (est_rr_int * 1e-3) / (ass_rr_int * 1e-3)
-
-            data["b_value"] = data.apply(
-                lambda x: adjust_b_values(
-                    x["b_value"], x["nominal_interval"], assumed_rr_int, x["estimated_rr_interval"]
-                ),
-                axis=1,
-            )
+        data["b_value"] = data.apply(
+            lambda x: adjust_b_values(x["b_value"], x["nominal_interval"], assumed_rr_int, x["estimated_rr_interval"]),
+            axis=1,
+        )
 
     else:
         assumed_rr_int = None
