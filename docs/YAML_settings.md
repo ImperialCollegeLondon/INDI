@@ -92,7 +92,6 @@ These images need to be removed before tensor fitting.
 This can be done manually or automatically with AI (not working at the moment)
 
 - `remove_outliers_manually = True | False`: If True, user is prompted to assess and remove images manually.
-- `remove_outliers_with_ai = True | False`: If True, images are removed automatically using a trained AI model. **Not working well at the moment**.
 
 ---
 
