@@ -32,8 +32,7 @@ def parse_args() -> argparse.Namespace:
 def solve_conflicts(settings: dict, args: argparse.Namespace, logger: logging.Logger) -> dict:
     """Resolve interdependent option conflicts in the settings dictionary.
 
-    Enforces consistency rules (e.g., disabling AI outlier removal when
-    manual removal is active) and validates that the start folder exists.
+    Enforces consistency rules and validates that the start folder exists.
 
     Args:
         settings (dict): Settings loaded from the YAML configuration file.
