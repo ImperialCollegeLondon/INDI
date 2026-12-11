@@ -50,9 +50,6 @@ def solve_conflicts(settings: dict, args: argparse.Namespace, logger: logging.Lo
             does not exist.
     """
 
-    if settings["remove_outliers_manually"]:
-        logger.info("Removing outliers with AI is disabled because manual removal of outliers is enabled!")
-        settings["remove_outliers_with_ai"] = False
     if settings["sequence_type"] == "se":
         logger.info("U-Net segmentation is disabled because sequence type is SE!")
         settings["u_net_segmentation"] = False

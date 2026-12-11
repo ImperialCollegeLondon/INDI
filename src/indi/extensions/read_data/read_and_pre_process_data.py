@@ -651,7 +651,7 @@ def adjust_b_val_and_dir(
     Args:
         data (pd.DataFrame): DataFrame with DWI metadata to update in-place.
         settings (dict): Runtime configuration including ``"sequence_type"``,
-            , ``"assumed_rr_interval"``, and
+            ``"assumed_rr_interval"``, and
             ``"calculated_real_b0"`` keys.
         info (dict): Metadata dict containing ``"image_orientation_patient"``
             and ``"manufacturer"``.
