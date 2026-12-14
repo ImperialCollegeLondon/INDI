@@ -457,32 +457,4 @@ def select_outliers(
             False,
         )
 
-    # =========================================================
-    # remove outliers with AI
-    # =========================================================
-    if settings["remove_outliers_with_ai"]:
-        pass
-        # data_new, rows_to_drop = remove_outliers_ai(data, info, settings, slices, logger, threshold=0.25)
-        # logger.info("Removed outliers with AI")
-        # if settings["debug"]:
-        #     create_2d_montage_from_database(
-        #         data,
-        #         "b_value_original",
-        #         "direction_original",
-        #         info,
-        #         settings,
-        #         slices,
-        #         "dwis_outliers_with_ai",
-        #         settings["debug_folder"],
-        #         rows_to_drop,
-        #     )
-        #     logger.info("2d montage of DWIs after outlier removal with AI")
-        #
-        # # copy dataframe with removed images to the data variable
-        # data = data_new.reset_index(drop=True)
-        # del data_new
-        # # update number of dicom files
-        # info["n_images"] = data.shape[0]
-        # logger.debug("DWIs after outlier removal with AI: " + str(info["n_images"]))
-
     return data, info, slices
