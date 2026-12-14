@@ -121,6 +121,7 @@ def image_denoising(
                 config_images = np.stack(config_images, axis=0)
 
                 sigma = estimate_sigma_dipy(config_images, N=0)
+                sigma = 1.5267 * sigma
                 collected_sigmas.append(np.median(sigma))
 
                 if settings["image_denoising"] == "cnlm":
