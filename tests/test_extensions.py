@@ -24,8 +24,6 @@ def test_get_snr_maps(mask_3c: np.ndarray, data_dir: Path, logger: Logger):
 
     settings = {"debug": False}
 
-    info = {}
-
     # Slice index for testing
     slices = [0]
 
@@ -33,12 +31,13 @@ def test_get_snr_maps(mask_3c: np.ndarray, data_dir: Path, logger: Logger):
     # Keep one average image per slice, with shape (num_slices, height, width).
     average_images = np.zeros((1, img_shape[0], img_shape[1]))
 
-    _, noise_calculated, snr_b0_lv_calculated, _ = get_snr_maps(
-        data, mask_3c, average_images, slices, settings, logger, info
-    )
+    snr_calculated, noise_calculated = get_snr_maps(data, mask_3c, average_images, slices, settings, logger)
 
     # Check if SNR in the LV myo matches the simulated SNR
-    assert np.allclose(snr_b0_lv_calculated[0]["median"], snr_true, atol=0.5 * snr_true)
+    median_snr_b0_calc = np.median(
+        snr_calculated[0]["0_0.58_0.58_0.58"][~np.isnan(snr_calculated[0]["0_0.58_0.58_0.58"])]
+    )
+    assert np.allclose(median_snr_b0_calc, snr_true, atol=0.25 * snr_true)
 
     # Check also if the noise in the LV myocardium matches the simulated value
     noise_mat = noise_calculated[0]["0_0.58_0.58_0.58"]

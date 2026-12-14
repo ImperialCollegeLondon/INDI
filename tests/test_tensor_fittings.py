@@ -38,7 +38,8 @@ def test_dipy_tensor_fit(
     table["bmatrix"] = None
 
     slices = [0]
-    average_images = {0: table["image"].mean(axis=0)}
+    mean_image = np.mean(np.stack(np.array(table["image"])), axis=0)
+    average_images = {0: mean_image}
 
     # Load default settings
     settings = results_settings
@@ -52,7 +53,7 @@ def test_dipy_tensor_fit(
     }
 
     # Calculate tensors with DiPy functions
-    tensor, _, _, residuals_map, _, _, _ = dipy_tensor_fit(
+    tensor, _, _, residuals_map, _, _ = dipy_tensor_fit(
         slices=slices,
         data=table,
         info=info,

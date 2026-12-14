@@ -231,9 +231,7 @@ def main() -> None:
             # =========================================================
             # Get SNR maps
             # =========================================================
-            [dti["snr"], noise, snr_b0_lv, info] = get_snr_maps(
-                data, mask_3c, average_images, slices, settings, logger, info
-            )
+            [dti["snr"], noise] = get_snr_maps(data, mask_3c, average_images, slices, settings, logger)
 
             # =========================================================
             # complex averaging
@@ -244,7 +242,7 @@ def main() -> None:
             # =========================================================
             # Calculate tensor
             # =========================================================
-            dti["tensor"], dti["s0"], dti["residuals_plot"], dti["residuals_map"], _, dti["average_signals"], info = (
+            dti["tensor"], dti["s0"], dti["residuals_plot"], dti["residuals_map"], _, dti["average_signals"] = (
                 dipy_tensor_fit(
                     slices,
                     data,
@@ -362,7 +360,6 @@ def main() -> None:
                 registration_image_data,
                 segmentation,
                 slices,
-                snr_b0_lv,
             )
             dti = {}
 

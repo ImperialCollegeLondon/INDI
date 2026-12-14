@@ -446,7 +446,6 @@ def get_snr_maps(
     slices: NDArray,
     settings: dict,
     logger: logging.Logger,
-    info: dict,
 ) -> Tuple[dict, NDArray, dict, dict]:
     """Compute and save SNR maps per slice and diffusion configuration.
 
@@ -457,13 +456,10 @@ def get_snr_maps(
         slices: array with slice integers
         settings: dictionary with useful info
         logger: logger object
-        info: dictionary with useful info
 
     Returns:
         snr (dict): Per-slice SNR maps
         noise (dict): Per-slice noise maps
-        snr_b0_lv (dict): Per-slice b0 SNR summary
-        info (dict): Updated info dictionary
     """
 
     img_size = data.loc[0, "image"].shape
@@ -528,8 +524,6 @@ def get_snr_maps(
 
     # we can only store these values if we have b0 data
     if bool(snr_b0_lv):
-        # add to logger mean SNR for each slice for b0
-        info["LV SNR b0"] = {}
         for slice_idx in slices:
             if slice_idx in snr_b0_lv:
                 logger.debug(
@@ -571,7 +565,7 @@ def get_snr_maps(
                 )
                 plt.close()
 
-    return snr, noise, snr_b0_lv, info
+    return snr, noise
 
 
 def get_window(img: NDArray, mask: NDArray) -> tuple[float, float]:
