@@ -446,7 +446,7 @@ def get_snr_maps(
     slices: NDArray,
     settings: dict,
     logger: logging.Logger,
-) -> Tuple[dict, NDArray, dict, dict]:
+) -> Tuple[dict, dict]:
     """Compute and save SNR maps per slice and diffusion configuration.
 
     Args:

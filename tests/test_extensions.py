@@ -34,9 +34,7 @@ def test_get_snr_maps(mask_3c: np.ndarray, data_dir: Path, logger: Logger):
     snr_calculated, noise_calculated = get_snr_maps(data, mask_3c, average_images, slices, settings, logger)
 
     # Check if SNR in the LV myo matches the simulated SNR
-    median_snr_b0_calc = np.median(
-        snr_calculated[0]["0_0.58_0.58_0.58"][~np.isnan(snr_calculated[0]["0_0.58_0.58_0.58"])]
-    )
+    median_snr_b0_calc = np.nanmedian(snr_calculated[0]["0_0.58_0.58_0.58"][mask_3c[0] == 1])
     assert np.allclose(median_snr_b0_calc, snr_true, atol=0.25 * snr_true)
 
     # Check also if the noise in the LV myocardium matches the simulated value
