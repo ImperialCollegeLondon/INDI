@@ -20,6 +20,7 @@ def test_get_eigensystem(results_settings: dict, logger: Logger):
     )
 
     assert np.allclose(dti["eigenvalues"][0, 0, 0], [0.5e-3, 1e-3, 2e-3])
-    assert np.allclose(dti["eigenvalues"][0, 0, 1], [np.spacing(1), 1e-3, 2e-3])
+    assert dti["eigenvalues"][0, 0, 1, 0] == np.spacing(1)
+    assert np.allclose(dti["eigenvalues"][0, 0, 1, 1:], [1e-3, 2e-3])
     assert info["n_negative_eigenvalues"] == 1
     assert np.array_equal(dti["negative_eigenvalues"], [[[0, 1]]])
