@@ -27,6 +27,6 @@ def test_export_vectors_tensors_vtk(results_settings: dict):
     mesh = pv.read(data_folder / "eigensystem.vtk")
     assert mesh.n_cells == values.size
     assert {"FA", "MD", "HA", "mask", "primary_evs", "diff_tensor"} <= set(mesh.cell_data)
-    assert np.array_equal(np.sort(mesh.cell_data["FA"]), values.ravel())
+    assert np.array_equal(mesh.cell_data["FA"], [0.0, 3.0, 1.0, 4.0, 2.0, 5.0])
     # vectors are rotated into the display frame, which flips z
     assert np.allclose(mesh.cell_data["primary_evs"], [0, 0, -1])
