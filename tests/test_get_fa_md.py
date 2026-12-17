@@ -1,51 +1,50 @@
 from logging import Logger
 
 import numpy as np
+import pytest
 from scipy.stats import moment
 
 from indi.extensions.get_fa_md import get_fa_md
 
 
-def test_get_fa_md(mask_3c: np.ndarray, tensor_true: np.ndarray, logger: Logger):
-    """Verify FA and MD calculations against phantom ground truth."""
-
-    tensor_true = np.nan_to_num(tensor_true)
-    slices = [0]
-    info = {}
-
-    eigenvalues, _ = np.linalg.eigh(tensor_true)
-    (
-        md_calculated,
-        fa_calculated,
-        mode_calculated,
-        frob_norm_calculated,
-        mag_anisotropy_calculated,
-        _,
-    ) = get_fa_md(eigenvalues, info, mask_3c, slices, logger)
-
+def _analytic_metrics() -> dict[str, np.ndarray]:
+    """Analytic ground truth for the phantom eigenvalues."""
     e1, e2, e3 = (2 * 1e-3, 1 * 1e-3, 0.5 * 1e-3)
     eigv = np.array([[[e1, e2, e3]]])
 
     second_moment = moment(eigv, moment=2, axis=-1)
     third_moment = moment(eigv, moment=3, axis=-1)
 
-    mode_true = np.sqrt(2) * third_moment * second_moment ** (-3 / 2)
-    frob_norm_true = np.linalg.norm(eigv, axis=-1)
-    mag_anisotropy_true = np.sqrt(3 * second_moment)
-    md_true = (e1 + e2 + e3) / 3
-    fa_true = np.sqrt(1 / 2) * (
-        np.sqrt((e1 - e2) ** 2 + (e2 - e3) ** 2 + (e3 - e1) ** 2) / np.sqrt(e1**2 + e2**2 + e3**2)
-    )
-
-    metrics = {
-        "MD": (md_calculated, md_true),
-        "FA": (fa_calculated, fa_true),
-        "mode": (mode_calculated, mode_true),
-        "Frobenius norm": (frob_norm_calculated, frob_norm_true),
-        "magnitude anisotropy": (mag_anisotropy_calculated, mag_anisotropy_true),
+    return {
+        "MD": (e1 + e2 + e3) / 3,
+        "FA": np.sqrt(1 / 2)
+        * (np.sqrt((e1 - e2) ** 2 + (e2 - e3) ** 2 + (e3 - e1) ** 2) / np.sqrt(e1**2 + e2**2 + e3**2)),
+        "mode": np.sqrt(2) * third_moment * second_moment ** (-3 / 2),
+        "Frobenius norm": np.linalg.norm(eigv, axis=-1),
+        "magnitude anisotropy": np.sqrt(3 * second_moment),
     }
-    mask = mask_3c == 1
-    for metric, (calculated, expected_mean) in metrics.items():
-        values = calculated[mask]
-        assert np.allclose(np.mean(values), expected_mean), f"Unexpected {metric} mean"
-        assert np.allclose(np.std(values), 0.0), f"Unexpected {metric} standard deviation"
+
+
+EXPECTED = _analytic_metrics()
+
+
+@pytest.fixture(scope="module")
+def fa_md_result(mask_3c: np.ndarray, tensor_true: np.ndarray, logger: Logger) -> dict:
+    """Run get_fa_md once on the phantom tensor, keyed by metric name."""
+    eigenvalues, _ = np.linalg.eigh(np.nan_to_num(tensor_true))
+    md, fa, mode, frob_norm, mag_anisotropy, _ = get_fa_md(eigenvalues, {}, mask_3c, [0], logger)
+    return {
+        "MD": md,
+        "FA": fa,
+        "mode": mode,
+        "Frobenius norm": frob_norm,
+        "magnitude anisotropy": mag_anisotropy,
+    }
+
+
+@pytest.mark.parametrize("metric", list(EXPECTED))
+def test_get_fa_md(metric: str, fa_md_result: dict, lv_myocardium: np.ndarray):
+    """The metric is uniform across the LV myocardium and matches the analytic value."""
+    values = fa_md_result[metric][lv_myocardium]
+    assert np.allclose(np.mean(values), EXPECTED[metric]), f"Unexpected {metric} mean"
+    assert np.allclose(np.std(values), 0.0), f"Unexpected {metric} standard deviation"
