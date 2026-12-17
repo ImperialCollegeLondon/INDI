@@ -228,7 +228,7 @@ def dipy_tensor_fit(
     logger: logging.Logger,
     method: str = "NLLS",
     quick_mode=False,
-) -> tuple[NDArray, NDArray, dict[int, NDArray], dict[int, NDArray], dict[int, NDArray], dict[int, NDArray], dict]:
+) -> tuple[NDArray, NDArray, dict[int, NDArray], dict[int, NDArray], dict[int, NDArray], dict[int, NDArray]]:
     """
     Fit a diffusion tensor model to the data using DiPy.
 
@@ -254,7 +254,6 @@ def dipy_tensor_fit(
         residuals_map: Residuals per voxel for each slice.
         residuals_img_all: All residuals for each slice.
         average_signals: Average signal per image for each slice.
-        info: Updated info dictionary with fitting statistics.
     """
     import dipy.denoise.noise_estimate as ne
     import dipy.reconst.dti as dti
@@ -273,8 +272,6 @@ def dipy_tensor_fit(
     myo_mask[myo_mask > 1] = 0
 
     # I need to do this per slice, because gtab might differ from slice to slice
-    info["tensor fitting sigma"] = {}
-
     for i, slice_idx in enumerate(slices):
         current_entries = data.loc[data["slice_integer"] == slice_idx]
 
@@ -382,4 +379,4 @@ def dipy_tensor_fit(
         if settings["debug"]:
             plot_tensor_components(tensor, average_images, mask_3c, slices, settings)
 
-    return tensor, s0, residuals_img, residuals_map, residuals_img_all, average_signals, info
+    return tensor, s0, residuals_img, residuals_map, residuals_img_all, average_signals
