@@ -1,86 +1,124 @@
-# MANUAL SETTINGS
+# INDI MANUAL SETTINGS
 
-# See documentation for details on all these options.
+# See documentation (WIP) for details on all these options.
 
 # ========================================================================================
 # WORKFLOWS
 # ========================================================================================
-# Startup folder
-start_folder: PATH
-# anon, reg, main
+# path to folder enclosing all the data to be analysed (can also be defined in
+# terminal command)
+start_folder:
+
+# anon (anonymise and archive DICOMs)
+# reg (only performs registration)
+# main (full workflow)
 workflow_mode: main
-# se, steam
+
+# se (Spin Echo)
+# steam (Stimulated Echo Acquisition Mode)
 sequence_type: se
 
 # ========================================================================================
 # DEBUGGING
 # ========================================================================================
-# True, False
+# True (multiple images are saved for debugging)
+# False (no additional images are saved for debugging)
 debug: True
-# True, False
+
+# True (additional registration debug information is saved)
+# False (no additional registration debug information is saved)
 registration_extra_debug: False
 
 # ========================================================================================
 # IMAGE REGISTRATION
 # ========================================================================================
-# none, quick_rigid, elastix_rigid, elastix_affine, elastix_non_rigid, elastix_non_rigid_fb
-# elastix_groupwise (not working well at the moment)
+# none
+# quick_rigid (multi-resolution rigid registration)
+# elastix_rigid (Elastix rigid registration)
+# elastix_affine (Elastix affine registration)
+# elastix_non_rigid (Elastix non-rigid registration)
+# elastix_non_rigid_fb (Elastix non-rigid registration for free breathing,
+#                       allows more non-rigid deformation)
 registration: elastix_non_rigid
-# fast, slow
+
+# fast (default)
+# slow (includes more iterations and more resolution but significantly slower)
 registration_speed: fast
-# first, best, groupwise
+
+# first (selects the first lowest b-value image)
+# best (selects the brightest lowest b-value image)
+# groupwise (groupwise registration of all lowest b-value images)
 registration_reference_method: best
 
 # ========================================================================================
 # TENSOR FITTING
 # ========================================================================================
-# LS, WLS, NLLS, RESTORE, RNLLS, RWLS
+# LS (linear least squares)
+# WLS (weighted least squares)
+# NLLS (non-linear least squares),
+# RESTORE (robust estimation of tensors by outlier rejection)
+# RNLLS (robust non-linear least squares)
+# RWLS (robust weighted least squares)
 tensor_fit_method: NLLS
 
 # ========================================================================================
 # IMAGE REMOVAL
 # ========================================================================================
-# True, False
+# True (GUI to remove frames after segmentation)
+# False
 remove_outliers_manually: True
-# True, False
+
+# True (GUI to remove frames before segmentation)
+# False
 remove_outliers_manually_pre: True
-# True, False
-# NOT WORKING WELL AT THE MOMENT
-remove_outliers_with_ai: False
 
 # ========================================================================================
-# DWIs NLM DENOISING
-# ========================================================================================
-# True, False
-image_denoising: False
-
-# ========================================================================================
-# MISC
+# MISCELLANEOUS SWITCHES
 # ========================================================================================
 # (STEAM only) float in msec
+# (this value is used only if no information is present in the
+# ImageComments header of the DICOM)
 assumed_rr_interval: 1000
+
 # (STEAM only) float in msec
+# (this value is used only if no information is present in the
+# ImageComments header of the DICOM)
 calculated_real_b0: 29
-# remove slices when reading data
+
+# list of integers with slices to be ignored
 remove_slices: []
-# print series description
+
+# True to print series description when removing frames
 print_series_description: False
-#registration mask scale for circle radius > 0, 1 for a circle diameter = image width
+
+# registration circular mask size
+# 1 for a circle diameter = image width
+# values lower than 1 should be used for square FOVs
+# assuming heart in centre of FOV
 registration_mask_scale: 1.0
-# remove b-values in this list
+
+# list of b-values to be removed prior to tensor fitting
+# these images are still used for registration
 remove_b_values: []
-# MD scale in plots
+
+# MD scale in plots (minimum and maximum values)
 md_scale: [0, 3]
+
 # interpolate dicom images factor
 img_interp_factor: 1
-# SE heart-spacing (integer)
+
+# (SE only) image acquisition interval in RRs
 se_rr_intervals: 1
 
 # ========================================================================================
-# ex-vivo (in development)
+# EXPERIMENTAL
+# =======================================================================================
 # ========================================================================================
-# process ex-vivo data
-ex_vivo: False
+# DWIs NLM DENOISING
+# ========================================================================================
+# True
+# False
+image_denoising: False
 
 # ========================================================================================
 # AI MODELS (EXPERIMENTAL)
