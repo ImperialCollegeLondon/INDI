@@ -195,16 +195,6 @@ uv run mkdocs serve
 
 ---
 
-## Troubleshooting
-
-### Ubuntu
-
-If you encounter issues displaying matplotlib windows, run:
-
-```bash
-xhost +
-```
-
 ## License
 
 INDI is licensed under the BSD license. See the [LICENSE](LICENSE) file for details.
