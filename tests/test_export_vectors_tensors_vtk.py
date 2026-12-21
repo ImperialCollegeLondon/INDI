@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -10,8 +11,9 @@ SCALAR_MAPS = ["ha", "ta", "e2a", "md", "fa", "s0", "mode", "frob_norm", "mag_an
 SCALAR_MAPS += ["distance_endo", "distance_epi", "distance_transmural"]
 
 
-def test_export_vectors_tensors_vtk(results_settings: dict):
+def test_export_vectors_tensors_vtk(make_results_settings: Callable[..., dict]):
     """Save the eigenvectors, tensor and scalar maps to eigensystem.vtk, with one cell per voxel."""
+    results_settings = make_results_settings()
     shape = (1, 2, 3)
     values = np.arange(6.0).reshape(shape)
     dti = {name: values for name in SCALAR_MAPS}

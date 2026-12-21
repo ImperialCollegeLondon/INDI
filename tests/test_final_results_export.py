@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 import h5py
@@ -7,8 +8,9 @@ import pandas as pd
 from indi.extensions.final_results_export import export_summary_table, export_to_hdf5
 
 
-def test_export_summary_table(results_settings: dict):
+def test_export_summary_table(make_results_settings: Callable[..., dict]):
     """Write the global statistics of each map to results_table.csv, ignoring NaNs."""
+    results_settings = make_results_settings()
     values = np.array([[[0.1, 0.2, 0.3, 0.4, 0.5, np.nan]]])
     names = ("fa", "mode", "md", "frob_norm", "mag_anisotropy", "ha", "e2a", "ta")
     dti = {name: values for name in names}
@@ -27,8 +29,9 @@ def test_export_summary_table(results_settings: dict):
     assert table.loc["SNR_b0", "Mean"] == 20.0
 
 
-def test_export_to_hdf5(results_settings: dict):
+def test_export_to_hdf5(make_results_settings: Callable[..., dict]):
     """Save arrays and floats, including ones nested two dictionaries deep, plus the mask."""
+    results_settings = make_results_settings()
     fa = np.arange(4.0).reshape((1, 2, 2))
     mask_3c = np.ones((1, 2, 2))
     dti = {

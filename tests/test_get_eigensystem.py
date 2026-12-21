@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from logging import Logger
 
 import numpy as np
@@ -5,8 +6,9 @@ import numpy as np
 from indi.extensions.get_eigensystem import get_eigensystem
 
 
-def test_get_eigensystem(results_settings: dict, logger: Logger):
+def test_get_eigensystem(make_results_settings: Callable[..., dict], logger: Logger):
     """Return ascending eigenvalues, count negative ones and replace them with a tiny positive value."""
+    results_settings = make_results_settings()
     tensor = np.zeros((1, 1, 2, 3, 3))
     tensor[0, 0, 0] = np.diag([2e-3, 1e-3, 0.5e-3])
     # second voxel has one negative eigenvalue

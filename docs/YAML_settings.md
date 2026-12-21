@@ -89,10 +89,9 @@ but it is slower and may not work well if data quality is too low.
 
 Some diffusion weighted images are corrupted with motion induced signal loss.
 These images need to be removed before tensor fitting.
-This can be done manually or automatically with AI (not working at the moment)
+This can be done manually only for now:
 
 - `remove_outliers_manually = True | False`: If True, user is prompted to assess and remove images manually.
-- `remove_outliers_with_ai = True | False`: If True, images are removed automatically using a trained AI model. **Not working well at the moment**.
 
 ---
 
