@@ -42,11 +42,11 @@ def test_dipy_tensor_fit(
 ):
     """Fit tensors to noiseless phantom data and compare with the ground truth."""
     slices = [SLICE_IDX]
-    # dipy_tensor_fit writes fitting statistics into info, so build it fresh for each test
     info = {"img_size": tensor_fit_data["image"][0].shape, "n_slices": len(slices)}
-    average_images = {SLICE_IDX: tensor_fit_data["image"].mean(axis=0)}
+    mean_image = np.mean(np.stack(np.array(tensor_fit_data["image"])), axis=0)
+    average_images = {SLICE_IDX: mean_image}
 
-    tensor, _, _, residuals_map, _, _, _ = dipy_tensor_fit(
+    tensor, _, _, residuals_map, _, _ = dipy_tensor_fit(
         slices=slices,
         data=tensor_fit_data,
         info=info,

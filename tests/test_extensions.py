@@ -18,7 +18,7 @@ SIMULATED_GAIN = 1000
 SNR_TRUE = 20
 LV_MYOCARDIAL_NOISE_TRUE = SIMULATED_GAIN / SNR_TRUE
 
-# Key of the b=0 image in the noise maps: "<b_value>_<direction components>"
+# Key of the b=0 image in the SNR and noise maps: "<b_value>_<direction components>"
 B0_NOISE_KEY = "0_0.58_0.58_0.58"
 
 
@@ -26,7 +26,7 @@ class SnrResult(NamedTuple):
     """Outputs of get_snr_maps used by the tests, keyed by slice index."""
 
     noise: dict
-    snr_b0_lv: dict
+    snr: dict
 
 
 @pytest.fixture(scope="module")
@@ -46,13 +46,15 @@ def snr_result(mask_3c: np.ndarray, data_dir: Path, logger: Logger) -> SnrResult
     # Keep one average image per slice, with shape (num_slices, height, width).
     average_images = np.zeros((len(slices), *img_shape))
 
-    _, noise, snr_b0_lv, _ = get_snr_maps(data, mask_3c, average_images, slices, {"debug": False}, logger, {})
-    return SnrResult(noise=noise, snr_b0_lv=snr_b0_lv)
+    snr, noise = get_snr_maps(data, mask_3c, average_images, slices, {"debug": False}, logger)
+    return SnrResult(noise=noise, snr=snr)
 
 
-def test_get_snr_maps_snr(snr_result: SnrResult):
+def test_get_snr_maps_snr(snr_result: SnrResult, lv_myocardium: np.ndarray):
     """Check the LV myocardium SNR matches the simulated SNR."""
-    assert np.allclose(snr_result.snr_b0_lv[SLICE_IDX]["median"], SNR_TRUE, atol=0.5 * SNR_TRUE)
+    snr_map = snr_result.snr[SLICE_IDX][B0_NOISE_KEY]
+    median_snr = np.nanmedian(snr_map[lv_myocardium[SLICE_IDX]])
+    assert np.allclose(median_snr, SNR_TRUE, atol=0.25 * SNR_TRUE)
 
 
 def test_get_snr_maps_noise(snr_result: SnrResult, lv_myocardium: np.ndarray):
