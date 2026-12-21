@@ -1,0 +1,26 @@
+tests/test_tensor_fittings.py
+  s_120b20c1f223a0::t_c6ed4187187a74 46-47
+  s_120b20c1f223a0::t_0d67efeb4caa1f 43-45
+  s_120b20c1f223a0::t_f195cd2d0e54d1 1,3,11-30,40-41,51,53,57,61,65-67
+tests/test_extensions.py
+  s_120b20c1f223a0::t_c6ed4187187a74 21-34,39,41,44,47,49-50,53-57
+  s_120b20c1f223a0::t_461bfa743178db 18-20
+  s_120b20c1f223a0::t_fba00c8aa4b4f4 58-60
+  s_120b20c1f223a0::t_72c4aebebd7069 3,7,9-12,14-15,17,61-63,66-67,71-73,75-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "134ba6a78b4ae4a5fe640d4046daf2c009e443fa",
+  "prompts": {},
+  "sessions": {
+    "s_120b20c1f223a0": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "8d74246d-230c-42f9-a6dd-0eed09048ff9",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
