@@ -57,7 +57,7 @@ def lv_myocardium(mask_3c: np.ndarray) -> np.ndarray:
 
 @pytest.fixture(scope="session")
 def make_results_settings(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., dict]:
-    """Return a factory for settings pointing at fresh results/results_b and debug folders.
+    """Return a factory for settings pointing at fresh results, data and debug folders.
 
     Each call creates new folders, so callers never share outputs. Keyword arguments
     override or extend the defaults, e.g. ``make_results_settings(debug=True)``.
@@ -67,6 +67,7 @@ def make_results_settings(tmp_path_factory: pytest.TempPathFactory) -> Callable[
         base_dir = tmp_path_factory.mktemp("results_settings")
         results_dir = base_dir / "results"
         (results_dir / "results_b").mkdir(parents=True)
+        (results_dir / "data").mkdir()
         debug_folder = base_dir / "debug"
         debug_folder.mkdir()
         return {
