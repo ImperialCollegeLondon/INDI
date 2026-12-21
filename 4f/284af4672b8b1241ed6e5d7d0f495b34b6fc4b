@@ -1,0 +1,32 @@
+tests/test_export_vectors_tensors_vtk.py
+  s_120b20c1f223a0::t_2df4682f52409c 1,14,16
+tests/test_get_eigensystem.py
+  s_120b20c1f223a0::t_2df4682f52409c 1,9,11
+tests/test_final_results_export.py
+  s_120b20c1f223a0::t_2df4682f52409c 1,11,13,32,34
+tests/conftest.py
+  s_120b20c1f223a0::t_2df4682f52409c 60-70
+  s_120b20c1f223a0::t_9f5f6682f9ba93 57-59
+  s_120b20c1f223a0::t_1f7b54dc85c97f 71-73
+  s_120b20c1f223a0::t_0f0bdac118c03a 2,5,13,25-34,37-40,43,45,47-56,74-79
+tests/test_extensions.py
+  s_120b20c1f223a0::t_2df4682f52409c 21-23,27-33,50-59,64,66,69,72,74-75,78-86,89-90,94-96,98,174-175
+  s_120b20c1f223a0::t_fe189c0ef8027b 176-178
+  s_120b20c1f223a0::t_e1ef6cdb54ca3a 3,179-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4f284af4672b8b1241ed6e5d7d0f495b34b6fc4b",
+  "prompts": {},
+  "sessions": {
+    "s_120b20c1f223a0": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "8d74246d-230c-42f9-a6dd-0eed09048ff9",
+        "model": "unknown"
+      },
+      "human_author": "Tom Bland <tom_bland@hotmail.co.uk>"
+    }
+  }
+}
